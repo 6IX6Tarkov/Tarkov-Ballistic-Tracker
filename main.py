@@ -569,7 +569,8 @@ class Window(QMainWindow):
                     old_path=conflict[0]
                     remove.update(k for k in self.attachment_selections
                                   if k==old_path or k.startswith(old_path+"/"))
-                    accepted=[entry for entry in accepted if entry[0]!=old_path]
+                    accepted=[entry for entry in accepted
+                              if entry[0]!=old_path and not entry[0].startswith(old_path+"/")]
                     accepted.append((key,candidate))
                 else:
                     remove.update(k for k in self.attachment_selections
