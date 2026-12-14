@@ -888,8 +888,8 @@ class Window(QMainWindow):
     def calibrate_drag(self):
         try:
             x=self.round.currentData()
-            if not x or not x.get("velocity_mps"):
-                raise ValueError("Select ammunition with a verified muzzle velocity first.")
+            if not x or self.vel.value() <= 0:
+                raise ValueError("Enter a verified base muzzle velocity for the selected ammunition first.")
             muzzle=apply_velocity_modifiers(
                 self.vel.value(), self.barrel_mod.value(), self.muzzle_mod.value(),
                 self.weapon_mod.value(), getattr(self,"attachment_velocity_mod",0.0)
