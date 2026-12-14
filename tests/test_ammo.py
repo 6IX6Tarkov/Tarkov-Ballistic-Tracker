@@ -58,6 +58,15 @@ class AmmunitionTests(unittest.TestCase):
         self.assertIsNone(result["penetration_deviation"])
         self.assertEqual(result["projectile_count"],8)
 
+    def test_out_of_range_armor_damage_modifier_remains_unknown(self):
+        for value in (-1,201,float("inf")):
+            with self.subTest(value=value):
+                result=ammunition_items([{
+                    "id":"ammo","name":"Round","types":["ammo"],
+                    "properties":{"armorDamage":value},
+                }])[0]
+                self.assertIsNone(result["armor_damage_pct"])
+
     def test_boolean_values_are_not_accepted_as_numeric_ammo_stats(self):
         result=ammunition_items([{
             "id":"bool-ammo","name":"Boolean Ammo","types":["ammo"],
