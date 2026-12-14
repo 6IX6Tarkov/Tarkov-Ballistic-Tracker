@@ -10,7 +10,6 @@ from ballistics.compatibility import load_parts, weapon_items, attachment_slots,
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
-from ballistics.penetration import calculate_armor_interaction
 from ballistics.layered_armor import calculate_layered_armor_interaction
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -160,7 +159,7 @@ class Window(QMainWindow):
             ("Layer 2 durability",self.armor_layer2_durability),("Layer 2 material",self.armor_layer2_material),
             ("Layer 3",self.armor_layer3_enabled),("Layer 3 class",self.armor_layer3_class),
             ("Layer 3 durability",self.armor_layer3_durability),("Layer 3 material",self.armor_layer3_material),
-            ("Hit-zone armor coverage",self.armor_coverage),("Blunt damage if blocked (manual)",self.armor_blunt),
+            ("Armor coverage at impact zone",self.armor_coverage),("Blunt damage if blocked (manual)",self.armor_blunt),
             ("All-layer penetration chance",self.armor_pen_result),("Expected health damage",self.armor_damage_result),
             ("Expected blunt damage",self.armor_blunt_result),("Expected durability loss / hit",self.armor_durability_result)]:
             armor_form.addRow(label,widget)
