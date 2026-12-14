@@ -9,14 +9,22 @@ Single-page PySide6 desktop ballistic workspace.
 
 ## Features
 - Ammunition selector and add-round dialog.
-- Weapon name, barrel length, muzzle device and manually entered velocity modifiers.
-- Calculated muzzle velocity from ammunition base velocity plus barrel, muzzle-device and other weapon modifiers.
+- Weapon selector backed by Tarkov.dev item data.
+- Recursive attachment-slot selectors: each selected part reveals its own supported slots (barrel, muzzle, handguard, rail, stock, grip, optic mount, and other slots exposed by the game data).
+- Every slot is filtered by the selected parent part's explicit allowed-item and allowed-category filters. Changing a parent clears its descendants, and unknown compatibility is not treated as a match.
+- Separate PVP/PVE item data modes, English display names, local caching, and manual data refresh.
+- Manual barrel length and velocity-modifier inputs; attachment fitment does not imply a muzzle-velocity effect.
 - Ballistic coefficient, height over bore, zero, range interval, maximum distance and crosswind controls.
 - Approximate trajectory calculation, graph, range-by-range dope table and MIL/MOA holds.
 - Add and maintain ammunition reference entries locally.
 
+## Game data
+The app reads the public Tarkov.dev JSON item feeds (`/regular/items` or `/pve/items`) and the matching English translation feed. It caches the joined item records under the user's application data folder so the attachment browser can work without downloading the full dataset every launch. Use **Refresh compatible parts** after a game-data update.
+
+Tarkov.dev is a community-maintained data source. Slot compatibility is only as complete as the current source records. Parts with missing or inconclusive slot filters are deliberately omitted rather than shown as compatible.
+
 ## Accuracy
-The calculator is an approximate point-mass model using a simplified G1-like drag curve. It is not an exact Escape from Tarkov simulation. Starter ammunition figures are unverified reference inputs. Barrel length is captured as configuration information but is not converted into a guessed velocity change: enter the barrel's current in-game muzzle-velocity modifier. Muzzle-device and other weapon velocity modifiers are manual inputs added to the ammunition base velocity. Accuracy, recoil and ergonomics are not trajectory modifiers in this model. Verify all values in the current game build. CSV export and setup save/load controls are intentionally omitted.
+The calculator is an approximate point-mass model using a simplified G1-like drag curve. It is not an exact Escape from Tarkov simulation. Starter ammunition figures are unverified reference inputs. Barrel length is captured as configuration information but is not converted into a guessed velocity change. Muzzle-device and other weapon velocity modifiers remain manual inputs; the app does not invent velocity effects for attachments that only change recoil, ergonomics, accuracy, or weight. Verify all values in the current game build. CSV export and setup save/load controls are intentionally omitted.
 
 ## Tests
 Run `py -m unittest discover -s tests -v`.
