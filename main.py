@@ -11,6 +11,7 @@ from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammun
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
 from ballistics.penetration import calculate_armor_interaction
+from ballistics.layered_armor import calculate_layered_armor_interaction
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
@@ -134,12 +135,36 @@ class Window(QMainWindow):
         self.armor_damage_pct=QDoubleSpinBox(); self.armor_damage_pct.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_damage_pct.setRange(0,200); self.armor_damage_pct.setSuffix(" %"); self.armor_damage_pct.setValue(100)
         self.armor_material=QComboBox()
         for material in ["Aramid","UHMWPE","Combined","Titan","Aluminium","Armor steel","Ceramic","Glass"]: self.armor_material.addItem(material,material)
+        self.armor_layer2_enabled=QCheckBox("Add second armor layer")
+        self.armor_layer3_enabled=QCheckBox("Add third armor layer")
+        def make_layer_controls():
+            cls=QComboBox()
+            for level in range(1,7): cls.addItem(f"Class {level}",level)
+            cls.setCurrentIndex(3)
+            dur=QDoubleSpinBox(); dur.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); dur.setRange(0,100); dur.setSuffix(" %"); dur.setValue(100)
+            mat=QComboBox()
+            for material in ["Aramid","UHMWPE","Combined","Titan","Aluminium","Armor steel","Ceramic","Glass"]: mat.addItem(material,material)
+            return cls,dur,mat
+        self.armor_layer2_class,self.armor_layer2_durability,self.armor_layer2_material=make_layer_controls()
+        self.armor_layer3_class,self.armor_layer3_durability,self.armor_layer3_material=make_layer_controls()
+        self.armor_coverage=QDoubleSpinBox(); self.armor_coverage.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_coverage.setRange(0,100); self.armor_coverage.setSuffix(" %"); self.armor_coverage.setValue(100)
+        self.armor_blunt=QDoubleSpinBox(); self.armor_blunt.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_blunt.setRange(0,100); self.armor_blunt.setSuffix(" %"); self.armor_blunt.setValue(0)
         self.armor_pen_result=QLabel("Calculate a shot to estimate penetration.")
         self.armor_damage_result=QLabel("—")
         self.armor_durability_result=QLabel("—")
-        for label,widget in [("Armor class",self.armor_class),("Armor durability remaining",self.armor_durability),("Armor material",self.armor_material),("Ammo armor damage % (manual)",self.armor_damage_pct),("Penetration chance",self.armor_pen_result),("Damage after penetration",self.armor_damage_result),("Armor durability loss / hit",self.armor_durability_result)]:
+        self.armor_blunt_result=QLabel("—")
+        for label,widget in [
+            ("Layer 1 class",self.armor_class),("Layer 1 durability",self.armor_durability),
+            ("Layer 1 material",self.armor_material),("Ammo armor damage % (manual)",self.armor_damage_pct),
+            ("Layer 2",self.armor_layer2_enabled),("Layer 2 class",self.armor_layer2_class),
+            ("Layer 2 durability",self.armor_layer2_durability),("Layer 2 material",self.armor_layer2_material),
+            ("Layer 3",self.armor_layer3_enabled),("Layer 3 class",self.armor_layer3_class),
+            ("Layer 3 durability",self.armor_layer3_durability),("Layer 3 material",self.armor_layer3_material),
+            ("Hit-zone armor coverage",self.armor_coverage),("Blunt damage if blocked (manual)",self.armor_blunt),
+            ("All-layer penetration chance",self.armor_pen_result),("Expected health damage",self.armor_damage_result),
+            ("Expected blunt damage",self.armor_blunt_result),("Expected durability loss / hit",self.armor_durability_result)]:
             armor_form.addRow(label,widget)
-        armor_note=QLabel("Point-blank, single-layer estimate using nominal ammo penetration. Does not yet model range-dependent penetration, armor zones, multiple layers, blunt damage, ricochet or hit-location effects.")
+        armor_note=QLabel("Layered reference estimate. Coverage and blunt damage are manual assumptions; layer pass probabilities use the community single-layer approximation. Does not model BSG's actual armor hitboxes, plate zones, armor class transitions, or fragmentation/ricochet.")
         armor_note.setWordWrap(True); armor_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
         armor_form.addRow(armor_note)
         root.addWidget(armor_box)
@@ -441,17 +466,32 @@ class Window(QMainWindow):
             self.rows=calculate_dope(shot); self.plot.rows=self.rows; self.plot.update(); self.fill_table()
             if x.get("penetration") is not None and x.get("damage") is not None:
                 terminal=self.rows[-1]
-                armor=calculate_armor_interaction(
+                layers=[{
+                    "armor_class":self.armor_class.currentData(),
+                    "durability_pct":self.armor_durability.value(),
+                    "material":self.armor_material.currentData(),
+                    "armor_damage_pct":self.armor_damage_pct.value()
+                }]
+                if self.armor_layer2_enabled.isChecked():
+                    layers.append({"armor_class":self.armor_layer2_class.currentData(),
+                        "durability_pct":self.armor_layer2_durability.value(),
+                        "material":self.armor_layer2_material.currentData(),
+                        "armor_damage_pct":self.armor_damage_pct.value()})
+                if self.armor_layer3_enabled.isChecked():
+                    layers.append({"armor_class":self.armor_layer3_class.currentData(),
+                        "durability_pct":self.armor_layer3_durability.value(),
+                        "material":self.armor_layer3_material.currentData(),
+                        "armor_damage_pct":self.armor_damage_pct.value()})
+                armor=calculate_layered_armor_interaction(
                     terminal.penetration_at_range if terminal.penetration_at_range is not None else x["penetration"],
                     terminal.damage_at_range if terminal.damage_at_range is not None else x["damage"],
-                    self.armor_class.currentData(),
-                    self.armor_durability.value(),self.armor_damage_pct.value(),
-                    self.armor_material.currentData()
+                    layers,self.armor_coverage.value(),self.armor_blunt.value()
                 )
-                self.armor_pen_result.setText(f"{armor.penetration_chance_pct:.1f}% at {terminal.distance_m} m • threshold {armor.penetration_threshold:.1f}")
-                self.armor_damage_result.setText(f"{armor.damage_after_penetration:.1f} damage on penetration")
+                self.armor_pen_result.setText(f"{armor.total_penetration_chance_pct:.1f}% all layers at {terminal.distance_m} m • layer chances: {', '.join(f'{v:.1f}%' for v in armor.layer_penetration_chances_pct)}")
+                self.armor_damage_result.setText(f"{armor.expected_health_damage:.1f} expected damage / hit")
+                self.armor_blunt_result.setText(f"{armor.expected_blunt_damage:.1f} expected blunt damage")
                 self.armor_durability_result.setText(
-                    f"{armor.armor_durability_loss_if_penetrates:.1f} penetrates / {armor.armor_durability_loss_if_blocked:.1f} blocked"
+                    " / ".join(f"L{i+1}: {v:.1f}" for i,v in enumerate(armor.expected_durability_loss))
                 )
             else:
                 self.armor_pen_result.setText("Unavailable — ammo penetration data missing")
