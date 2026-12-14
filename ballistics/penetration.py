@@ -56,6 +56,24 @@ def penetration_chance_pct(penetration, armor_class, durability_pct):
     return 0.0
 
 
+def penetration_chance_bounds_pct(penetration, deviation, armor_class, durability_pct):
+    """Bound chance across published +/- penetration deviation.
+
+    The distribution within that interval is not published, so return endpoint
+    bounds instead of assuming a uniform or normal probability distribution.
+    """
+    penetration = float(penetration)
+    deviation = float(deviation)
+    if not math.isfinite(penetration) or penetration < 0:
+        raise ValueError("Penetration power cannot be negative.")
+    if not math.isfinite(deviation) or deviation < 0:
+        raise ValueError("Penetration deviation cannot be negative.")
+    low = max(0.0, penetration - deviation)
+    high = penetration + deviation
+    return (penetration_chance_pct(low, armor_class, durability_pct),
+            penetration_chance_pct(high, armor_class, durability_pct))
+
+
 def _durability_loss(penetration, armor_class, armor_damage_pct,
                      destructibility, penetrated):
     ratio = penetration / armor_class * 10
