@@ -10,7 +10,7 @@ from ballistics.compatibility import (load_parts, weapon_items, attachment_slots
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore, normalize_weapon_geometry
-from ballistics.layered_armor import (calculate_layered_armor_interaction, simulate_repeated_hits, simulate_repeated_hits_monte_carlo)
+from ballistics.layered_armor import (calculate_layered_armor_interaction, simulate_repeated_hits, simulate_repeated_hits_monte_carlo, simulate_shot_outcomes_monte_carlo)
 from ballistics.body_hitboxes import KNOWN_BODY_HITBOX_THRESHOLDS, evaluate_body_hitbox
 from ballistics.guaranteed_penetration import evaluate_guaranteed_armor_penetration
 from ballistics.armor_data import armor_items, effective_coverage_pct
@@ -1134,20 +1134,71 @@ class Window(QMainWindow):
                     seed=2026
                 )
                 low,median,high=monte.total_damage_percentiles
+                ammo_events=estimate_ammo_hit_outcomes(x)
+                fragmentation_probability=(
+                    None if ammo_events.fragmentation_chance_per_projectile_pct is None
+                    else ammo_events.fragmentation_chance_per_projectile_pct/100.0
+                )
+                ricochet_probability=(
+                    None if ammo_events.ricochet_chance_per_projectile_pct is None
+                    else ammo_events.ricochet_chance_per_projectile_pct/100.0
+                )
+                shot_mc=simulate_shot_outcomes_monte_carlo(
+                    terminal.penetration_at_range if terminal.penetration_at_range is not None else x["penetration"],
+                    terminal.damage_at_range if terminal.damage_at_range is not None else x["damage"],
+                    layers,simulations=10000,
+                    coverage_pct=self.effective_armor_coverage(),
+                    blunt_damage_pct=self.armor_blunt.value(),
+                    penetration_deviation=x.get("penetration_deviation") or 0,
+                    projectile_count=ammo_events.projectile_count,
+                    fragmentation_probability=fragmentation_probability,
+                    ricochet_probability=ricochet_probability,
+                    seed=2026
+                )
+                p5,p50,p95=shot_mc.damage_percentiles
+                layer_blocks=" / ".join(
+                    f"L{i+1} {count} ({rate:.1f}% of reached)"
+                    for i,(count,rate) in enumerate(zip(
+                        shot_mc.layer_block_counts,shot_mc.layer_block_rates_pct
+                    ))
+                ) or "No armor layers"
+                fragment_text=(
+                    "Unknown" if shot_mc.fragmented_shot_count is None
+                    else f"{shot_mc.fragmented_shot_count}/10,000 rounds "
+                         f"({shot_mc.fragmented_shots_rate_pct:.1f}%), "
+                         f"{shot_mc.mean_fragments_per_shot:.2f} fragments/round"
+                )
+                ricochet_text=(
+                    "Unknown" if shot_mc.ricochet_shot_count is None
+                    else f"{shot_mc.ricochet_shot_count}/10,000 rounds "
+                         f"({shot_mc.ricochet_shots_rate_pct:.1f}%)"
+                )
                 self.armor_wear_result.setText(
                     f"Expected-value wear: after {last.shot_number} hits, "
                     f"{last.penetration_chance_pct:.1f}% all-layer pass (starts "
                     f"{first.penetration_chance_pct:.1f}%) • {remaining}.\n"
-                    f"Monte Carlo (1,000 sequences): mean {monte.mean_damage_per_shot:.1f} "
-                    f"damage/hit; total damage P5/P50/P95 "
-                    f"{low:.1f}/{median:.1f}/{high:.1f}; shot-level all-layer pass "
-                    f"{monte.full_penetration_rate_pct:.1f}%."
+                    f"Sequential wear Monte Carlo (1,000 sequences): mean "
+                    f"{monte.mean_damage_per_shot:.1f} damage/hit; total damage "
+                    f"P5/P50/P95 {low:.1f}/{median:.1f}/{high:.1f}; "
+                    f"all-layer pass {monte.full_penetration_rate_pct:.1f}%.\n"
+                    f"10,000 independent shot trials: mean {shot_mc.mean_damage_per_shot:.1f} "
+                    f"damage/shot (P5/P50/P95 {p5:.1f}/{p50:.1f}/{p95:.1f}); "
+                    f"all-layer pass {shot_mc.all_layer_pass_count}/10,000 "
+                    f"({shot_mc.all_layer_pass_rate_pct:.1f}%), blocked "
+                    f"{shot_mc.blocked_count}/10,000 ({shot_mc.blocked_rate_pct:.1f}%), "
+                    f"uncovered {shot_mc.uncovered_count}/10,000 "
+                    f"({shot_mc.uncovered_rate_pct:.1f}%).\n"
+                    f"Layer blocks: {layer_blocks}. Mean durability loss/shot: "
+                    f"{' / '.join(f'L{i+1} {v:.3f}%' for i,v in enumerate(shot_mc.mean_durability_loss_pct)) or '—'}.\n"
+                    f"Fragmentation ≥1: {fragment_text}. Ricochet ≥1: {ricochet_text}."
                 )
                 self.armor_wear_result.setToolTip(
-                    "The stochastic estimate samples each shot's penetration outcome and armor wear. "
-                    "Penetration deviation is sampled uniformly across its +/- range; this distribution "
-                    "is an explicit assumption, not a published BSG probability distribution. "
-                    "The underlying penetration chance remains a community-derived approximation."
+                    "10,000 independent one-shot trials use the selected starting armor durability; "
+                    "armor is not worn between these trials. Sequential armor wear is estimated separately "
+                    "above. Penetration deviation is sampled uniformly across its +/- range. Fragmentation "
+                    "and ricochet are independent per-projectile event rolls using source probabilities; "
+                    "fragment damage is not invented or added. All probability curves remain community-derived "
+                    "approximations, not BSG's private hit-resolution engine."
                 )
             else:
                 self.body_hitbox_result.setText("Unavailable — ammo penetration data missing")
