@@ -21,7 +21,8 @@ Single-page PySide6 desktop ballistic workspace.
 - Manual velocity-modifier inputs; attachment fitment does not imply a muzzle-velocity effect.
 - Ballistic coefficient, height over bore, zero, range interval, maximum distance and crosswind controls.
 - RK4 numerical point-mass trajectory integration with BC-scaled drag, gravity, crosswind, and still-air zeroing.
-- Range-by-range velocity retention and impact kinetic energy when projectile mass is supplied; energy remains unavailable when mass is missing.
+- Range-by-range velocity retention, empirical range-adjusted damage/penetration, and impact kinetic energy when projectile mass is supplied.
+- Layered armor reference calculator with up to three ordered layers, armor class/material/durability inputs, manual impact-zone coverage, configurable blunt-damage estimate, and expected per-layer durability loss.
 - Add and maintain ammunition reference entries locally.
 
 ## Game data
@@ -32,10 +33,13 @@ Tarkov.dev is a community-maintained data source. Slot compatibility is only as 
 ## Weapon build statistics
 The live build panel aggregates the selected weapon and installed attachments using the Tarkov.dev item fields. Ergonomics and weight are shown as additive values; vertical and horizontal recoil apply the combined attachment recoil modifier to the weapon baseline. Accuracy is shown as the combined accuracy modifier rather than a fabricated MOA value. Missing source stats remain marked unavailable. The panel does not include player skills, armour penalties, durability effects, or other raid-condition modifiers. Treat calculated build values as a reference and verify them in-game.
 
+## Armor interaction limitations
+The armor panel can evaluate up to three sequential layers and blend armored/unarmored outcomes using a user-entered impact-zone coverage percentage. A blunt-damage percentage is also user-entered because it is not sourced as a verified game value. Layer pass probabilities are combined as independent estimates, and the same nominal projectile penetration is evaluated against each layer; this does not simulate actual penetration energy loss or BSG armor hitbox logic. Armor material durability-loss values and damage reduction are community approximations. Treat outputs as comparative estimates, not authoritative in-raid outcomes.
+
 ## Ballistic model limitations
 The calculator is an approximate point-mass model using fourth-order Runge-Kutta integration and an empirical BC-scaled drag curve. It is not an exact Escape from Tarkov simulation. The Tarkov.dev ballistic coefficient is passed into the model, but the drag curve itself is not a verified reproduction of BSG's internal projectile simulation. The app reports retained velocity and calculates impact kinetic energy from verified projectile mass when available; kinetic energy is not a substitute for Tarkov's damage or penetration rules. Starter and user-entered ammunition values are not treated as authoritative when live data is available. Barrel length is captured as configuration information but is not converted into a guessed velocity change. HOB uses the entered weapon rail-to-bore height, ring height and optic tube diameter; it is not inferred from barrel length or muzzle-device selection. Muzzle-device and other weapon velocity modifiers remain manual inputs; the app does not invent velocity effects for attachments that only change recoil, ergonomics, accuracy, or weight. Verify all values in the current game build.
 
 CSV export and setup save/load controls are intentionally omitted.
 
 ## Tests
-Run `py -m unittest discover -s tests -v`. Ammunition normalization, weapon build aggregation, attachment compatibility, HOB geometry and trajectory calculations have dedicated tests.
+Run `py -m unittest discover -s tests -v`. Ammunition normalization, weapon build aggregation, attachment compatibility, HOB geometry, trajectory, single-layer penetration and multi-layer armor/coverage calculations have dedicated tests.
