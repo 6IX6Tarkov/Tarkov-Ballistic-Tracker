@@ -1,5 +1,6 @@
 """Normalize current Tarkov.dev ammunition records for the ballistic UI."""
 from __future__ import annotations
+import math
 
 
 def ammunition_items(items):
@@ -78,9 +79,10 @@ def merge_ammunition(live, user):
 
 def _number(value):
     try:
-        return float(value) if value is not None else None
-    except (TypeError, ValueError):
+        number = float(value) if value is not None else None
+    except (TypeError, ValueError, OverflowError):
         return None
+    return number if number is not None and math.isfinite(number) else None
 
 
 def _positive_number(value):
