@@ -1,34 +1,38 @@
 import unittest
-
 from ballistics.build_stats import calculate_build_stats
-
 
 class BuildStatsTests(unittest.TestCase):
     def setUp(self):
-        self.weapon = {
-            "weight": 3.0,
-            "properties": {
-                "ergonomics": 40,
-                "recoilVertical": 100,
-                "recoilHorizontal": 200,
-            },
-        }
+        self.weapon = {"weight": 3.0, "properties": {"ergonomics": 40, "recoilVertical": 100, "recoilHorizontal": 200}}
         self.parts = [
-            {"weight": 0.5, "ergonomicsModifier": 4, "recoilModifier": -0.10,
-             "accuracyModifier": 0.02},
-            {"weight": 0.25, "properties": {"ergonomics": -2, "recoilModifier": -0.05}},
+            {"name": "Muzzle brake", "weight": 0.5, "ergonomicsModifier": 4, "recoilModifier": -0.10, "accuracyModifier": 0.02},
+            {"name": "Suppressor", "weight": 0.25, "properties": {"ergonomics": -2, "recoilModifier": -0.05}},
         ]
 
-    def test_additive_ergo_and_weight_and_percentage_recoil(self):
+    def test_additive_ergo_weight_and_percentage_recoil(self):
         stats = calculate_build_stats(self.weapon, self.parts)
         self.assertAlmostEqual(stats["ergonomics"]["final"], 42)
         self.assertAlmostEqual(stats["weight"]["final"], 3.75)
         self.assertAlmostEqual(stats["vertical_recoil"]["final"], 85)
         self.assertAlmostEqual(stats["horizontal_recoil"]["final"], 170)
 
-    def test_accuracy_modifier_is_reported_separately(self):
+    def test_accuracy_modifier(self):
+        self.assertAlmostEqual(calculate_build_stats(self.weapon, self.parts)["accuracy_modifier"]["final"], 0.02)
+
+    def test_top_level_tarkov_dev_modifiers_are_used(self):
+        part = {"ergonomicsModifier": -3, "recoilModifier": -0.12, "accuracyModifier": 0.015, "weight": 0.4}
+        stats = calculate_build_stats(self.weapon, [part])
+        self.assertAlmostEqual(stats["ergonomics"]["final"], 37)
+        self.assertAlmostEqual(stats["vertical_recoil"]["final"], 88)
+        self.assertAlmostEqual(stats["horizontal_recoil"]["final"], 176)
+        self.assertAlmostEqual(stats["accuracy_modifier"]["final"], 0.015)
+
+    def test_muzzle_part_breakdown(self):
         stats = calculate_build_stats(self.weapon, self.parts)
-        self.assertAlmostEqual(stats["accuracy_modifier"]["final"], 0.02)
+        self.assertEqual(stats["part_breakdown"][0]["name"], "Muzzle brake")
+        self.assertAlmostEqual(stats["part_breakdown"][0]["recoil"], -0.10)
+        self.assertAlmostEqual(stats["part_breakdown"][0]["ergonomics"], 4)
+        self.assertAlmostEqual(stats["part_breakdown"][0]["accuracy"], 0.02)
 
     def test_missing_weapon_stats_remain_unknown(self):
         stats = calculate_build_stats({}, self.parts)
@@ -41,7 +45,6 @@ class BuildStatsTests(unittest.TestCase):
         self.assertEqual(stats["ergonomics"]["final"], 40)
         self.assertEqual(stats["vertical_recoil"]["final"], 100)
         self.assertEqual(stats["weight"]["final"], 3)
-
 
 if __name__ == "__main__":
     unittest.main()
