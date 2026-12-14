@@ -56,6 +56,8 @@ def terminal_calibration_matches(
         if min(base_damage, base_penetration, ballistic_coefficient,
                muzzle_velocity_mps, drag_scale) <= 0:
             return False
+        if not .5 <= drag_velocity_exponent <= 4.0:
+            return False
         comparisons = (
             ("base_damage", base_damage, 1e-6),
             ("base_penetration", base_penetration, 1e-6),
