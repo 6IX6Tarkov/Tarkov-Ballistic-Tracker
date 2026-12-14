@@ -87,6 +87,14 @@ class AmmunitionTests(unittest.TestCase):
                 }])[0]
                 self.assertIsNone(result["projectile_count"])
 
+    def test_velocity_and_bc_outside_supported_ui_ranges_remain_unknown(self):
+        result=ammunition_items([{
+            "id":"out-of-range","name":"Out of Range","types":["ammo"],
+            "properties":{"initialSpeed":2500,"ballisticCoeficient":2.5},
+        }])[0]
+        self.assertIsNone(result["velocity_mps"])
+        self.assertIsNone(result["bc"])
+
     def test_missing_velocity_and_bc_remain_unknown(self):
         result = ammunition_items([{
             "id": "ammo-2", "name": "Unknown Round", "types": ["ammo"],
