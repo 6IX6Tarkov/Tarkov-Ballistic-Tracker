@@ -52,12 +52,12 @@ CSV export and setup save/load controls are intentionally omitted.
 User ammunition, per-weapon HOB measurements, and per-ammunition drag and terminal-stat calibrations are stored under `%APPDATA%\TarkovBallisticTracker`. Writes use a temporary file followed by an atomic replace so an interrupted save is less likely to corrupt the previous settings. Missing or malformed local JSON files fall back to safe defaults rather than preventing the application from opening.
 
 ## Tests
-Run `py -m unittest discover -s tests -v`. Ammunition normalization and non-finite input handling, weapon build aggregation, attachment compatibility, HOB geometry, trajectory, single-layer penetration, penetration-deviation bounds, multi-layer armor/coverage, repeated-hit armor wear, known body-hitbox threshold checks, and atomic local JSON storage have dedicated tests.
+Run `py -m unittest discover -s tests -v`. Ammunition normalization and non-finite input handling, weapon build aggregation, attachment compatibility, HOB geometry, trajectory, single-layer penetration, penetration-deviation bounds, multi-layer armor/coverage, expected-value and seeded Monte Carlo repeated-hit simulation, calibration metadata validity, known body-hitbox threshold checks, and atomic local JSON storage have dedicated tests.
 
 
 ### Calibrated sequential armor penetration
 
-The layered armor model accepts an optional `penetration_loss_pct` for each armor layer. It applies that percentage only after a projectile penetrates the layer, before evaluating the next layer. The desktop UI exposes a separate measured-loss input for each of its three layer slots. Values default to 0 because BSG's exact per-layer penetration-loss formula is not public; 0 means uncalibrated, not that the game has no loss. Populate these fields only from controlled in-game measurements. The model remains a probabilistic community approximation and its expected-value repeated-hit simulation is not a randomized raid simulation.
+The layered armor model accepts an optional `penetration_loss_pct` for each armor layer. It applies that percentage only after a projectile penetrates the layer, before evaluating the next layer. The desktop UI exposes a separate measured-loss input for each of its three layer slots. Values default to 0 because BSG's exact per-layer penetration-loss formula is not public; 0 means uncalibrated, not that the game has no loss. Populate these fields only from controlled in-game measurements. The model remains a probabilistic community approximation. The desktop UI shows both expected-value armor wear and a seeded Monte Carlo sequence estimate with total-damage percentiles. The Monte Carlo routine samples penetration outcomes and armor wear; when penetration deviation is supplied it assumes a uniform distribution across the +/- range, which is not a published BSG distribution.
 
 
 ### Game data cache freshness and offline behavior
