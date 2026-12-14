@@ -19,8 +19,8 @@ Single-page PySide6 desktop ballistic workspace.
 - Gun, barrel length, muzzle-device and scope identification fields.
 - Calculated height over bore from weapon rail-to-bore measurement + ring height + half the scope tube diameter. Tarkov.dev does not provide reliable physical rail geometry, so the weapon-specific rail-to-bore measurement remains user-entered rather than guessed.
 - Manual velocity-modifier inputs; attachment fitment does not imply a muzzle-velocity effect.
-- Ballistic coefficient, height over bore, zero, range interval, maximum distance and crosswind controls.
-- RK4 numerical point-mass trajectory integration with BC-scaled drag, gravity, crosswind, and still-air zeroing.
+- Ballistic coefficient, height over bore, zero, range interval, maximum distance and wind-direction controls (headwind, tailwind and crosswind). Wind angle is the direction the wind comes from: 0° headwind, 90° crosswind, 180° tailwind, 270° opposite-side crosswind. Drag responds to the full projectile-to-air relative velocity.
+- RK4 numerical point-mass trajectory integration with BC-scaled empirical drag, gravity, full horizontal wind, and still-air zeroing.
 - Per-ammunition drag calibration: fit the empirical drag scale to measured in-game projectile velocities. The desktop UI accepts multiple measured distance/velocity pairs and fits one drag multiplier by least-squares error. Calibration evaluates modeled velocity at the exact requested distance using within-step interpolation; this avoids quantizing measurements to the integration timestep. A single-range fallback remains available. Calibration is saved locally and applied to subsequent trajectory/terminal-stat calculations.
 - Range-by-range velocity retention, empirical range-adjusted damage/penetration, and impact kinetic energy when projectile mass is supplied.
 - Battlestate's published +15 guaranteed-penetration rule is shown separately from the community-derived chance estimate. It uses the approximate intact effective durability (armor class × 10), scaled by remaining durability, and reports the first armor layer; the rule is not presented as a complete multi-layer guarantee.
