@@ -241,7 +241,7 @@ class Window(QMainWindow):
         root.addLayout(cards)
         chart=QGroupBox("TRAJECTORY PROFILE  /  DROP"); cl=QVBoxLayout(chart); self.plot=Plot(); cl.addWidget(self.plot); root.addWidget(chart)
         tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,14)
-        self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Retained %","Damage*","Pen*","Armor chance*","Armor guarantee*","Body pass*","Energy J","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
+        self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Retained %","Damage*","Pen*","Armor chance*","L1 guarantee*","Body pass*","Energy J","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
         note=QLabel("WEAPON SETUP: Record gun, barrel length, muzzle device and scope. Height over bore is calculated as weapon rail-to-bore height + ring height + half the scope tube diameter. Tarkov.dev does not publish reliable physical rail-to-bore dimensions, so enter that weapon-specific measurement; ring height is measured from the rail surface to the bottom of the scope tube. Barrel length and muzzle device do not independently determine HOB. Velocity modifiers remain separate manual inputs.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
         scroll.setWidget(page); self.setCentralWidget(scroll)
     def refresh_ammo(self,select=None):
@@ -624,7 +624,7 @@ class Window(QMainWindow):
                     f"{armor.total_penetration_chance_pct:.1f}% nominal "
                     f"({armor.total_penetration_chance_range_pct[0]:.1f}–"
                     f"{armor.total_penetration_chance_range_pct[1]:.1f}% pen bounds) • "
-                    f"guarantee check: {guarantee.status} (threshold {guarantee.guaranteed_threshold:.1f}) "
+                    f"L1 +15 rule: {guarantee.status} (threshold {guarantee.guaranteed_threshold:.1f}) "
                     f"at {terminal.distance_m} m • layer chances: "
                     f"{', '.join(f'{v:.1f}%' for v in armor.layer_penetration_chances_pct)}"
                 )
