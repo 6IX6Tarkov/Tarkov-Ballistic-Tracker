@@ -381,7 +381,8 @@ class Window(QMainWindow):
             self.armor_damage_pct.setValue(max(0.0,min(200.0,float(x["armor_damage_pct"]))))
             self.armor_damage_pct.setToolTip("Loaded from current Tarkov.dev ammunition properties.")
         else:
-            self.armor_damage_pct.setToolTip("No live armor-damage stat for this round; enter a verified percentage manually.")
+            self.armor_damage_pct.setValue(100.0)
+            self.armor_damage_pct.setToolTip("No live armor-damage stat for this round; 100% is a neutral placeholder. Enter a verified percentage manually.")
         extra=[]
         if x.get("fragmentation_chance") is not None: extra.append(f'Frag {float(x["fragmentation_chance"])*100:.1f}%')
         if x.get("ricochet_chance") is not None: extra.append(f'Ricochet {float(x["ricochet_chance"])*100:.1f}%')
