@@ -192,6 +192,15 @@ class LayeredArmorTests(unittest.TestCase):
                 35,50,[],simulations=10,fragmentation_probability=1.1
             )
 
+    def test_single_shot_monte_carlo_rejects_invalid_counts_and_boolean_layer_data(self):
+        with self.assertRaisesRegex(ValueError,"Simulation count"):
+            simulate_shot_outcomes_monte_carlo(35,50,[],simulations=float("nan"))
+        with self.assertRaisesRegex(ValueError,"Projectile count"):
+            simulate_shot_outcomes_monte_carlo(35,50,[],projectile_count=True)
+        invalid_layer=dict(self.layer,max_durability=50,armor_class=True)
+        with self.assertRaisesRegex(ValueError,"booleans"):
+            simulate_shot_outcomes_monte_carlo(35,50,[invalid_layer],simulations=10)
+
     def test_invalid_coverage_rejected(self):
         with self.assertRaises(ValueError):
             calculate_layered_armor_interaction(30, 50, [self.layer], 120)
