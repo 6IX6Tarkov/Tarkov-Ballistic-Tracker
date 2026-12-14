@@ -14,6 +14,7 @@ from ballistics.layered_armor import calculate_layered_armor_interaction, simula
 from ballistics.body_hitboxes import KNOWN_BODY_HITBOX_THRESHOLDS, evaluate_body_hitbox
 from ballistics.guaranteed_penetration import evaluate_guaranteed_armor_penetration
 from ballistics.armor_data import armor_items, effective_coverage_pct
+from ballistics.storage import read_json, write_json_atomic
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
@@ -47,15 +48,18 @@ class Plot(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle("Tarkov Ballistic Tracker"); self.resize(1420,940)
-        self.user_ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.live_ammo=[]; self.ammo=self.user_ammo; self.filtered_ammo=self.ammo; self.rows=[]; self.parts=[]; self.attachment_selections={}
-        try:
-            self.drag_calibrations=json.loads(CALIBRATION_DB.read_text(encoding="utf-8"))
-        except (OSError,json.JSONDecodeError):
+        ammo_payload=read_json(DB, {})
+        self.user_ammo=ammo_payload.get("ammunition", []) if isinstance(ammo_payload, dict) else []
+        if not isinstance(self.user_ammo, list):
+            self.user_ammo=[]
+        self.user_ammo=[item for item in self.user_ammo if isinstance(item, dict)]
+        self.live_ammo=[]; self.ammo=self.user_ammo; self.filtered_ammo=self.ammo; self.rows=[]; self.parts=[]; self.attachment_selections={}
+        self.drag_calibrations=read_json(CALIBRATION_DB, {})
+        if not isinstance(self.drag_calibrations, dict):
             self.drag_calibrations={}
         self.drag_scale=1.0; self.live_armor=[]
-        try:
-            self.weapon_geometry=json.loads(GEOMETRY_DB.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        self.weapon_geometry=read_json(GEOMETRY_DB, {})
+        if not isinstance(self.weapon_geometry, dict):
             self.weapon_geometry={}
         self.active_weapon_geometry_id=None
         self.build(); self.refresh_ammo(); self.refresh_parts(show_message=False); self.calculate()
@@ -419,7 +423,7 @@ class Window(QMainWindow):
             "ring_height_mm": self.ring_height.value(),
             "scope_tube_diameter_mm": self.scope_tube.currentData(),
         }
-        GEOMETRY_DB.write_text(json.dumps(self.weapon_geometry, indent=2), encoding="utf-8")
+        write_json_atomic(GEOMETRY_DB, self.weapon_geometry)
 
     def refresh_build_stats(self):
         weapon=self.weapon_name.currentData()
@@ -576,7 +580,7 @@ class Window(QMainWindow):
         if not name.text().strip() or not caliber.text().strip():QMessageBox.warning(self,"Missing data","Name and caliber are required.");return
         if any(x["name"].casefold()==name.text().strip().casefold() for x in self.ammo):QMessageBox.warning(self,"Duplicate","That round already exists.");return
         self.user_ammo.append({"name":name.text().strip(),"caliber":caliber.text().strip(),"velocity_mps":vel.value() or None,"bc":bc.value(),"damage":damage.value() or None,"penetration":pen.value() or None,"source":"user entered; verify","data_status":"user"})
-        DB.write_text(json.dumps({"note":"User-maintained fallback ammunition; live Tarkov.dev data takes precedence.","ammunition":self.user_ammo},indent=2),encoding="utf-8")
+        write_json_atomic(DB, {"note":"User-maintained fallback ammunition; live Tarkov.dev data takes precedence.","ammunition":self.user_ammo})
         self.ammo=merge_ammunition(self.live_ammo,self.user_ammo)
         self.filtered_ammo=compatible_ammunition(self.weapon_name.currentData(),self.ammo)
         self.refresh_ammo(name.text().strip())
@@ -605,7 +609,7 @@ class Window(QMainWindow):
             key=str(x.get("id") or x.get("name") or "")
             if not key: raise ValueError("Selected ammunition has no stable identifier.")
             self.drag_calibrations[key]=scale
-            CALIBRATION_DB.write_text(json.dumps(self.drag_calibrations,indent=2),encoding="utf-8")
+            write_json_atomic(CALIBRATION_DB, self.drag_calibrations)
             self.drag_scale=scale
             self.drag_cal_status.setText(f"Calibrated • {fit_label} • drag scale {scale:.4f} • saved for {x.get('name','ammo')}")
             self.status.setText("DRAG CALIBRATION SAVED")
