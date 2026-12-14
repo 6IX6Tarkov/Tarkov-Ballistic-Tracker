@@ -203,7 +203,7 @@ class Window(QMainWindow):
             base=stat["base"]
             delta=stat["delta"]
             if key=="accuracy_modifier":
-                detail_label.setText(f"Combined modifier {formatter(delta)}")
+                detail_label.setText("Modifier only; no direct MOA conversion is assumed")
             else:
                 detail_label.setText(f"Base {formatter(base)}  •  Change {formatter(delta, signed=True)}")
 
