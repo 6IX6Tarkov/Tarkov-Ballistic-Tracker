@@ -26,7 +26,7 @@ def ammunition_items(items):
             "bc": _positive_number(bc),
             "damage": _nonnegative_number(props.get("damage")),
             "penetration": _nonnegative_number(props.get("penetrationPower")),
-            "armor_damage_pct": _number(props.get("armorDamage")),
+            "armor_damage_pct": _armor_damage(props.get("armorDamage")),
             "penetration_deviation": _nonnegative_number(props.get("penetrationPowerDeviation")),
             "penetration_chance": _probability(props.get("penetrationChance")),
             "ricochet_chance": _probability(props.get("ricochetChance")),
@@ -84,7 +84,7 @@ def merge_ammunition(live, user):
         entry["bc"] = _positive_number(entry.get("bc"))
         entry["damage"] = _nonnegative_number(entry.get("damage"))
         entry["penetration"] = _nonnegative_number(entry.get("penetration"))
-        entry["armor_damage_pct"] = _nonnegative_number(entry.get("armor_damage_pct"))
+        entry["armor_damage_pct"] = _armor_damage(entry.get("armor_damage_pct"))
         entry["penetration_deviation"] = _nonnegative_number(entry.get("penetration_deviation"))
         entry["penetration_chance"] = _probability(entry.get("penetration_chance"))
         entry["accuracy_modifier"] = _number(entry.get("accuracy_modifier"))
@@ -130,3 +130,8 @@ def _positive_integer(value):
     if number is None or not number.is_integer() or not 1 <= number <= 100:
         return None
     return int(number)
+
+
+def _armor_damage(value):
+    number = _number(value)
+    return number if number is not None and 0 <= number <= 200 else None
