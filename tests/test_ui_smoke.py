@@ -36,6 +36,33 @@ class DesktopSmokeTests(unittest.TestCase):
         finally:
             window.close()
 
+    def test_manual_velocity_can_drive_round_with_missing_live_velocity(self):
+        feed=[{
+            "id":"ammo-no-velocity","name":"Velocity Missing Round","types":["ammo"],
+            "properties":{"ballisticCoeficient":.35,"damage":45,"penetrationPower":30},
+        }]
+        def fake_load_parts(*_args, **_kwargs):
+            time.sleep(.05)
+            return feed
+
+        with patch("main.read_json",return_value={}), patch("main.load_parts",side_effect=fake_load_parts):
+            window=main.Window()
+            worker=window._parts_loader
+            if worker is not None and worker.isRunning():
+                loop=QEventLoop()
+                worker.finished.connect(loop.quit)
+                QTimer.singleShot(5000,loop.quit)
+                loop.exec()
+            self.app.processEvents()
+        try:
+            self.assertEqual(window.vel.value(),0)
+            window.vel.setValue(850)
+            self.assertIn("MANUAL BASE VELOCITY",window.status.text())
+            window.calculate()
+            self.assertGreater(window.table.rowCount(),0)
+        finally:
+            window.close()
+
     def test_window_builds_and_populates_extended_dope_table(self):
         feed = [{
             "id": "ammo-smoke",
