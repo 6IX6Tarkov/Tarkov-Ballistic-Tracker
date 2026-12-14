@@ -49,6 +49,15 @@ class BuildStatsTests(unittest.TestCase):
         self.assertAlmostEqual(stats["muzzle_velocity_modifier_pct"], 4.0)
         self.assertEqual([p["velocity_pct"] for p in stats["part_breakdown"]], [4.5, -2.0, 0.0])
 
+    def test_velocity_modifiers_can_be_nested_in_item_properties(self):
+        weapon={"properties":{"velocity":1.25}}
+        parts=[{"name":"Barrel","properties":{"velocity":2.5}}]
+        stats=calculate_build_stats(weapon,parts)
+        self.assertAlmostEqual(stats["weapon_velocity_modifier_pct"],1.25)
+        self.assertAlmostEqual(stats["attachment_velocity_modifier_pct"],2.5)
+        self.assertAlmostEqual(stats["muzzle_velocity_modifier_pct"],3.75)
+        self.assertAlmostEqual(stats["part_breakdown"][0]["velocity_pct"],2.5)
+
     def test_non_finite_external_stats_are_treated_as_unknown(self):
         weapon = {"weight": float("nan"), "velocity": float("nan"), "properties": {
             "ergonomics": float("inf"), "recoilVertical": 100,
