@@ -328,7 +328,7 @@ class Window(QMainWindow):
             for item in weapons:self.weapon_name.addItem(item.get("name") or "Unnamed weapon",item)
             self.weapon_name.blockSignals(False)
             self.weapon_changed()
-            self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS")
+            self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS • {len(self.live_armor)} ARMOR ITEMS")
         except Exception as exc:
             self.parts=[]
             self.live_ammo=[]
