@@ -1,5 +1,5 @@
 import unittest
-from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, calibrate_drag_scale_multi, velocity_at_range)
+from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, calibrate_drag_scale_multi, velocity_at_range, drag_fit_diagnostics)
 
 
 class EngineTests(unittest.TestCase):
@@ -71,6 +71,22 @@ class EngineTests(unittest.TestCase):
         far = velocity_at_range(900, .35, 100.9)
         self.assertGreater(near, far)
         self.assertLess(far, 900)
+
+    def test_drag_fit_diagnostics_report_residual_quality(self):
+        samples = [
+            (100, velocity_at_range(900,.35,100,2.4)),
+            (300, velocity_at_range(900,.35,300,2.4)),
+            (500, velocity_at_range(900,.35,500,2.4)),
+        ]
+        report = drag_fit_diagnostics(900,.35,samples,2.4)
+        self.assertEqual(report["sample_count"],3)
+        self.assertLess(report["rmse_mps"],.01)
+        self.assertLess(report["max_absolute_error_mps"],.01)
+        self.assertEqual(len(report["residuals_mps"]),3)
+
+    def test_drag_fit_diagnostics_reject_unreachable_measurements(self):
+        with self.assertRaisesRegex(ValueError,"did not reach"):
+            drag_fit_diagnostics(900,.35,[(300,800)],100)
 
     def test_multi_range_drag_calibration_recovers_known_scale(self):
         samples = [
