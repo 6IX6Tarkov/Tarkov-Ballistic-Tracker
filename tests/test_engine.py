@@ -1,5 +1,5 @@
 import unittest
-from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, calibrate_drag_scale_multi, velocity_at_range, drag_fit_diagnostics, calibrate_terminal_falloff_exponents)
+from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, calibrate_drag_scale_multi, velocity_at_range, drag_fit_diagnostics, calibrate_terminal_falloff_exponents, calibrate_drag_curve_multi)
 
 
 class EngineTests(unittest.TestCase):
@@ -42,6 +42,25 @@ class EngineTests(unittest.TestCase):
         self.assertLess(rows[-1].velocity_mps,900)
         self.assertLess(rows[-1].velocity_retained_pct,100)
         self.assertAlmostEqual(rows[0].energy_j,.5*.004*rows[0].velocity_mps**2)
+
+    def test_multi_range_drag_curve_fit_recovers_shape_and_scale(self):
+        measurements=[
+            (distance,velocity_at_range(900,.35,distance,1.8,2.6))
+            for distance in (100,250,400,600)
+        ]
+        fit=calibrate_drag_curve_multi(900,.35,measurements)
+        self.assertAlmostEqual(fit["drag_scale"],1.8,delta=.08)
+        self.assertAlmostEqual(fit["drag_velocity_exponent"],2.6,delta=.03)
+        self.assertLess(fit["rmse_mps"],.05)
+        self.assertEqual(fit["sample_count"],4)
+
+    def test_drag_curve_fit_requires_three_distinct_ranges(self):
+        with self.assertRaisesRegex(ValueError,"three distinct"):
+            calibrate_drag_curve_multi(900,.35,[(100,850),(200,800)])
+
+    def test_invalid_drag_velocity_exponent_rejected(self):
+        with self.assertRaisesRegex(ValueError,"Drag velocity exponent"):
+            calculate_dope(Shot(900,.35,max_range_m=300,drag_velocity_exponent=4.5))
 
     def test_terminal_falloff_calibration_recovers_exponents(self):
         samples = []
