@@ -1,9 +1,11 @@
 import os
 import unittest
 from unittest.mock import patch
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication
 import main
 
@@ -31,8 +33,19 @@ class DesktopSmokeTests(unittest.TestCase):
                 "bulletMassGrams": 4.0,
             },
         }]
-        with patch("main.read_json", return_value={}), patch("main.load_parts", return_value=feed):
+        def fake_load_parts(*_args, **_kwargs):
+            time.sleep(.05)
+            return feed
+
+        with patch("main.read_json", return_value={}), patch("main.load_parts", side_effect=fake_load_parts):
             window = main.Window()
+            worker = window._parts_loader
+            if worker is not None and worker.isRunning():
+                loop = QEventLoop()
+                worker.finished.connect(loop.quit)
+                QTimer.singleShot(5000, loop.quit)
+                loop.exec()
+            self.app.processEvents()
         try:
             self.assertEqual(window.table.columnCount(), 18)
             self.assertGreater(window.table.rowCount(), 0)
