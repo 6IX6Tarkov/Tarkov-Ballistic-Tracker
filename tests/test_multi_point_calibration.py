@@ -17,9 +17,9 @@ class MultiPointDragCalibrationTests(unittest.TestCase):
     def test_multi_point_fit_is_not_worse_than_single_point_on_same_samples(self):
         truth = 1.8
         samples = [
-            (100, velocity_at_range(890, .31, 100, truth) + 1.0),
-            (300, velocity_at_range(890, .31, 300, truth) - 1.0),
-            (500, velocity_at_range(890, .31, 500, truth) + .5),
+            (100, velocity_at_range(890, .31, 100, truth) - 1.0),
+            (300, velocity_at_range(890, .31, 300, truth) - 1.5),
+            (500, velocity_at_range(890, .31, 500, truth) - .5),
         ]
         fitted = calibrate_drag_scale_multi(890, .31, samples)
         fit_error = sum((velocity_at_range(890, .31, d, fitted) - v) ** 2 for d, v in samples)
