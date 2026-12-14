@@ -13,6 +13,7 @@ def resolve_drag_calibration(record, ballistic_coefficient):
     if not isinstance(record, dict):
         return DEFAULT_DRAG_SCALE, DEFAULT_DRAG_VELOCITY_EXPONENT, False
     try:
+        ballistic_coefficient = float(ballistic_coefficient)
         scale = float(record["scale"])
         exponent = float(record["drag_velocity_exponent"])
         saved_bc = float(record["ballistic_coefficient"])
@@ -38,16 +39,23 @@ def terminal_calibration_matches(
     """Check every model input that a saved terminal-stat fit depends on."""
     if not isinstance(record, dict):
         return False
-    values = (
-        base_damage, base_penetration, ballistic_coefficient,
-        muzzle_velocity_mps, drag_scale, drag_velocity_exponent,
-    )
-    if not all(math.isfinite(value) for value in values):
-        return False
-    if min(base_damage, base_penetration, ballistic_coefficient,
-           muzzle_velocity_mps, drag_scale) <= 0:
-        return False
     try:
+        (base_damage, base_penetration, ballistic_coefficient,
+         muzzle_velocity_mps, drag_scale, drag_velocity_exponent) = (
+            float(value) for value in (
+                base_damage, base_penetration, ballistic_coefficient,
+                muzzle_velocity_mps, drag_scale, drag_velocity_exponent,
+            )
+        )
+        values = (
+            base_damage, base_penetration, ballistic_coefficient,
+            muzzle_velocity_mps, drag_scale, drag_velocity_exponent,
+        )
+        if not all(math.isfinite(value) for value in values):
+            return False
+        if min(base_damage, base_penetration, ballistic_coefficient,
+               muzzle_velocity_mps, drag_scale) <= 0:
+            return False
         comparisons = (
             ("base_damage", base_damage, 1e-6),
             ("base_penetration", base_penetration, 1e-6),
