@@ -1194,8 +1194,8 @@ class Window(QMainWindow):
                     f"({shot_mc.uncovered_rate_pct:.1f}%).\n"
                     f"Layer blocks: {layer_blocks}. Mean durability loss/shot: "
                     f"{' / '.join(f'L{i+1} {v:.3f}%' for i,v in enumerate(shot_mc.mean_durability_loss_pct)) or '—'}.\n"
-                    f"Fragmentation ≥1: {fragment_text}. Ricochet ≥1: {ricochet_text}. "
-                    f"Event model: {projectile_note}."
+                    f"Independent source-event rolls (not armor-correlated): fragmentation ≥1: "
+                    f"{fragment_text}; ricochet ≥1: {ricochet_text}. Event model: {projectile_note}."
                 )
                 self.armor_wear_result.setToolTip(
                     "10,000 independent one-shot trials use the selected starting armor durability at the final DOPE-table range; "
