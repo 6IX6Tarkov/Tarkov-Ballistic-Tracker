@@ -50,19 +50,20 @@ class BuildStatsTests(unittest.TestCase):
         self.assertEqual([p["velocity_pct"] for p in stats["part_breakdown"]], [4.5, -2.0, 0.0])
 
     def test_non_finite_external_stats_are_treated_as_unknown(self):
-        weapon = {"weight": float("nan"), "properties": {
+        weapon = {"weight": float("nan"), "velocity": float("nan"), "properties": {
             "ergonomics": float("inf"), "recoilVertical": 100,
             "recoilHorizontal": 200,
         }}
         part = {"name": "Bad data part", "weight": float("inf"),
                 "ergonomicsModifier": float("nan"),
-                "recoilModifier": float("-inf")}
+                "recoilModifier": float("-inf"), "velocity": float("inf")}
         stats = calculate_build_stats(weapon, [part])
         self.assertIsNone(stats["ergonomics"]["base"])
         self.assertIsNone(stats["weight"]["base"])
         self.assertEqual(stats["vertical_recoil"]["final"], 100)
         self.assertEqual(stats["horizontal_recoil"]["final"], 200)
         self.assertEqual(stats["recoil_modifier"], 0)
+        self.assertEqual(stats["muzzle_velocity_modifier_pct"], 0)
 
     def test_missing_weapon_stats_remain_unknown(self):
         stats = calculate_build_stats({}, self.parts)
