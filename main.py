@@ -1185,7 +1185,7 @@ class Window(QMainWindow):
                     f"{monte.mean_damage_per_shot:.1f} damage/hit; total damage "
                     f"P5/P50/P95 {low:.1f}/{median:.1f}/{high:.1f}; "
                     f"all-layer pass {monte.full_penetration_rate_pct:.1f}%.\n"
-                    f"10,000 independent shot trials: mean {shot_mc.mean_damage_per_shot:.1f} "
+                    f"10,000 independent shot trials at {terminal.distance_m} m: mean {shot_mc.mean_damage_per_shot:.1f} "
                     f"damage/shot (P5/P50/P95 {p5:.1f}/{p50:.1f}/{p95:.1f}); "
                     f"all-layer pass {shot_mc.all_layer_pass_count}/10,000 "
                     f"({shot_mc.all_layer_pass_rate_pct:.1f}%), blocked "
@@ -1198,7 +1198,8 @@ class Window(QMainWindow):
                     f"Event model: {projectile_note}."
                 )
                 self.armor_wear_result.setToolTip(
-                    "10,000 independent one-shot trials use the selected starting armor durability; "
+                    "10,000 independent one-shot trials use the selected starting armor durability at the final DOPE-table range; "
+                    "change maximum range to move the simulated impact distance. "
                     "armor is not worn between these trials. Sequential armor wear is estimated separately "
                     "above. Penetration deviation is sampled uniformly across its +/- range. Fragmentation "
                     "and ricochet are independent per-projectile event rolls using source probabilities; "
