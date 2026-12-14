@@ -1,5 +1,5 @@
 import unittest
-from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, velocity_at_range
+from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, calibrate_drag_scale_multi, velocity_at_range)
 
 
 class EngineTests(unittest.TestCase):
@@ -55,6 +55,31 @@ class EngineTests(unittest.TestCase):
         far = velocity_at_range(900, .35, 100.9)
         self.assertGreater(near, far)
         self.assertLess(far, 900)
+
+    def test_multi_range_drag_calibration_recovers_known_scale(self):
+        samples = [
+            (100, velocity_at_range(900, .35, 100, 2.4)),
+            (300, velocity_at_range(900, .35, 300, 2.4)),
+            (500, velocity_at_range(900, .35, 500, 2.4)),
+        ]
+        fitted = calibrate_drag_scale_multi(900, .35, samples)
+        self.assertAlmostEqual(fitted, 2.4, places=3)
+
+    def test_multi_range_drag_calibration_rejects_impossible_measurement(self):
+        samples = [
+            (100, velocity_at_range(900, .35, 100, 2.4)),
+            (300, 899.0),
+        ]
+        with self.assertRaisesRegex(ValueError, "outside the model"):
+            calibrate_drag_scale_multi(900, .35, samples)
+
+    def test_multi_range_drag_calibration_rejects_duplicate_ranges(self):
+        with self.assertRaisesRegex(ValueError, "unique"):
+            calibrate_drag_scale_multi(900, .35, [(100, 850), (100, 820)])
+
+    def test_multi_range_drag_calibration_requires_two_points(self):
+        with self.assertRaisesRegex(ValueError, "At least two"):
+            calibrate_drag_scale_multi(900, .35, [(100, 850)])
 
     def test_drag_scale_changes_retained_velocity(self):
         default = calculate_dope(Shot(900,.35,max_range_m=400))
