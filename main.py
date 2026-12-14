@@ -118,7 +118,7 @@ class Window(QMainWindow):
             self.weapon_geometry={}
         self.active_weapon_geometry_id=None
         self.build(); self.refresh_ammo(); self.refresh_parts(show_message=False)
-        if self.round.currentData():
+        if self.round.currentData() and self.round.currentData().get("velocity_mps"):
             self.calculate()
     def closeEvent(self,event):
         worker=self._parts_loader
@@ -578,7 +578,7 @@ class Window(QMainWindow):
                 self.status.setStyleSheet("color:#91c89b;font-weight:700")
                 self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS • {len(self.live_armor)} ARMOR ITEMS")
                 self.status.setToolTip(f"Game data cache timestamp: {fetched_at or 'unknown'}")
-            if self.round.currentData():
+            if self.round.currentData() and self.round.currentData().get("velocity_mps"):
                 self.calculate()
         except (ValueError,RuntimeError,TypeError,OverflowError,KeyError) as exc:
             self._apply_game_data_failure(f"{type(exc).__name__}: {exc}",False)
