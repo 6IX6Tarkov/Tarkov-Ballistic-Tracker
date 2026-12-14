@@ -460,7 +460,7 @@ def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient,
     x1 = high - ratio * (high - low)
     x2 = low + ratio * (high - low)
     f1, f2 = loss(x1), loss(x2)
-    for _ in range(64):
+    for _ in range(40):
         if f1 <= f2:
             high, x2, f2 = x2, x1, f1
             x1 = high - ratio * (high - low)
