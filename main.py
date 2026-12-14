@@ -715,17 +715,20 @@ class Window(QMainWindow):
                 layers=[{"armor_class":self.armor_class.currentData(),
                     "durability_pct":self.armor_durability.value(),
                     "material":self.armor_material.currentData(),
-                    "armor_damage_pct":self.armor_damage_pct.value()}]
+                    "armor_damage_pct":self.armor_damage_pct.value(),
+                    "penetration_loss_pct":self.layer1_pen_loss.value()}]
                 if self.armor_layer2_enabled.isChecked():
                     layers.append({"armor_class":self.armor_layer2_class.currentData(),
                         "durability_pct":self.armor_layer2_durability.value(),
                         "material":self.armor_layer2_material.currentData(),
-                        "armor_damage_pct":self.armor_damage_pct.value()})
+                        "armor_damage_pct":self.armor_damage_pct.value(),
+                        "penetration_loss_pct":self.layer2_pen_loss.value()})
                 if self.armor_layer3_enabled.isChecked():
                     layers.append({"armor_class":self.armor_layer3_class.currentData(),
                         "durability_pct":self.armor_layer3_durability.value(),
                         "material":self.armor_layer3_material.currentData(),
-                        "armor_damage_pct":self.armor_damage_pct.value()})
+                        "armor_damage_pct":self.armor_damage_pct.value(),
+                        "penetration_loss_pct":self.layer3_pen_loss.value()})
                 row_armor=calculate_layered_armor_interaction(
                     r.penetration_at_range,r.damage_at_range,layers,
                     self.effective_armor_coverage(),self.armor_blunt.value(),
