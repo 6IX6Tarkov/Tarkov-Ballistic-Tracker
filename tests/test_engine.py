@@ -144,6 +144,14 @@ class EngineTests(unittest.TestCase):
         calibrated = calculate_dope(Shot(900,.35,max_range_m=400,drag_scale=2.0))
         self.assertLess(calibrated[-1].velocity_mps, default[-1].velocity_mps)
 
+    def test_invalid_terminal_falloff_exponents_rejected(self):
+        with self.assertRaisesRegex(ValueError,"exponents"):
+            calculate_dope(Shot(900,.35,max_range_m=300,
+                                damage_falloff_exponent=float("nan")))
+        with self.assertRaisesRegex(ValueError,"cannot be negative"):
+            calculate_dope(Shot(900,.35,max_range_m=300,
+                                penetration_falloff_exponent=-.1))
+
     def test_invalid_drag_scale_rejected(self):
         with self.assertRaises(ValueError):
             calculate_dope(Shot(900,.35,max_range_m=300,drag_scale=0))
