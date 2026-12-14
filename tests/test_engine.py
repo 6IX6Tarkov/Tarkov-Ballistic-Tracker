@@ -1,5 +1,5 @@
 import unittest
-from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, calibrate_drag_scale_multi, velocity_at_range, drag_fit_diagnostics, calibrate_terminal_falloff_exponents, calibrate_drag_curve_multi)
+from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, calibrate_drag_scale_multi, velocity_at_range, drag_fit_diagnostics, calibrate_terminal_falloff_exponents, calibrate_drag_curve_multi, _drag)
 
 
 class EngineTests(unittest.TestCase):
@@ -57,6 +57,12 @@ class EngineTests(unittest.TestCase):
     def test_drag_curve_fit_requires_three_distinct_ranges(self):
         with self.assertRaisesRegex(ValueError,"three distinct"):
             calibrate_drag_curve_multi(900,.35,[(100,850),(200,800)])
+
+    def test_empirical_drag_curve_is_continuous_at_profile_knots(self):
+        for speed in (450,750,1050):
+            before=_drag(speed-1e-4,.35)
+            after=_drag(speed+1e-4,.35)
+            self.assertLess(abs(after-before)/before,1e-6)
 
     def test_drag_velocity_exponent_changes_curve_shape(self):
         stronger_low_speed_drag=velocity_at_range(900,.35,600,1.0,1.5)
