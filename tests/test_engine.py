@@ -68,7 +68,7 @@ class EngineTests(unittest.TestCase):
     def test_multi_range_drag_calibration_rejects_impossible_measurement(self):
         samples = [
             (100, velocity_at_range(900, .35, 100, 2.4)),
-            (300, 100.0),
+            (300, 899.999999999),
         ]
         with self.assertRaisesRegex(ValueError, "outside the model"):
             calibrate_drag_scale_multi(900, .35, samples)
