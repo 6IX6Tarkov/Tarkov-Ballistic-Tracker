@@ -20,8 +20,8 @@ def ammunition_items(items):
             bc = props.get("ballisticCoefficient")
         result.append({
             "id": str(item.get("id") or ""),
-            "name": item.get("name") or item.get("shortName") or "Unnamed ammunition",
-            "caliber": props.get("caliber") or item.get("caliber") or "Unknown caliber",
+            "name": str(item.get("name") or item.get("shortName") or "Unnamed ammunition"),
+            "caliber": str(props.get("caliber") or item.get("caliber") or "Unknown caliber"),
             "velocity_mps": _positive_number(velocity),
             "bc": _positive_number(bc),
             "damage": _nonnegative_number(props.get("damage")),
@@ -76,6 +76,8 @@ def merge_ammunition(live, user):
         if str(item.get("name") or "").casefold() in live_names:
             continue
         entry = dict(item)
+        entry["name"] = str(entry.get("name") or "User ammunition").strip()
+        entry["caliber"] = str(entry.get("caliber") or "Unknown caliber").strip()
         # Persisted/manual records are untrusted input just like the live feed.
         # Normalize numeric fields before the UI or ballistic engine sees them.
         entry["velocity_mps"] = _positive_number(entry.get("velocity_mps"))
@@ -85,6 +87,8 @@ def merge_ammunition(live, user):
         entry["armor_damage_pct"] = _nonnegative_number(entry.get("armor_damage_pct"))
         entry["penetration_deviation"] = _nonnegative_number(entry.get("penetration_deviation"))
         entry["penetration_chance"] = _probability(entry.get("penetration_chance"))
+        entry["accuracy_modifier"] = _number(entry.get("accuracy_modifier"))
+        entry["recoil_modifier"] = _number(entry.get("recoil_modifier"))
         entry["ricochet_chance"] = _probability(entry.get("ricochet_chance"))
         entry["fragmentation_chance"] = _probability(entry.get("fragmentation_chance"))
         entry["projectile_count"] = _positive_integer(entry.get("projectile_count"))
