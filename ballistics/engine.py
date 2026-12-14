@@ -351,8 +351,8 @@ def calibrate_drag_curve_multi(muzzle_velocity_mps, ballistic_coefficient, measu
     if not all(math.isfinite(value) for pair in samples for value in pair):
         raise ValueError("Drag curve measurements must be finite.")
     best=None
-    for index in range(26):
-        exponent=1.0+index*.1
+    for index in range(18):
+        exponent=.5+index*.2
         try:
             scale=calibrate_drag_scale_multi(
                 muzzle_velocity_mps,ballistic_coefficient,samples,exponent
@@ -369,8 +369,8 @@ def calibrate_drag_curve_multi(muzzle_velocity_mps, ballistic_coefficient, measu
         raise ValueError("No supported drag curve fit could reproduce all measured velocities.")
     _,scale,center,_=best
     refined=[]
-    for index in range(-10,11):
-        exponent=min(4.0,max(.5,center+index*.01))
+    for index in range(-8,9):
+        exponent=min(4.0,max(.5,center+index*.005))
         try:
             fitted_scale=calibrate_drag_scale_multi(
                 muzzle_velocity_mps,ballistic_coefficient,samples,exponent
