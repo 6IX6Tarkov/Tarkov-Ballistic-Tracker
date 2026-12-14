@@ -80,6 +80,12 @@ class AmmunitionTests(unittest.TestCase):
         ammo = [{"id": "a1"}, {"id": "a3"}, {"name": "custom", "data_status": "user"}]
         self.assertEqual([x.get("id") for x in compatible_ammunition(weapon, ammo)], ["a1", None])
 
+    def test_malformed_weapon_properties_do_not_break_ammo_filter(self):
+        ammo=[{"id":"a1"},{"id":"a2"}]
+        self.assertEqual(compatible_ammunition({"properties":"bad"},ammo),ammo)
+        self.assertEqual(compatible_ammunition({"properties":{"allowedAmmo":"bad"}},ammo),ammo)
+        self.assertEqual(merge_ammunition(["bad"],[{"name":"custom"}])[0]["name"],"custom")
+
     def test_empty_allowlist_does_not_hide_ammo(self):
         self.assertEqual(len(compatible_ammunition({"properties": {}}, [{"id": "a"}])), 1)
 
