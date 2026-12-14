@@ -7,6 +7,7 @@ from PySide6.QtWidgets import *
 
 from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers
 from ballistics.compatibility import load_parts, weapon_items, attachment_slots, slot_items, item_id
+from ballistics.build_stats import calculate_build_stats
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
@@ -102,6 +103,29 @@ class Window(QMainWindow):
         self.wind_angle=QDoubleSpinBox(); self.wind_angle.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.wind_angle.setRange(0,360); self.wind_angle.setSuffix("°"); self.wind_angle.setValue(90)
         for label,widget in [("Maximum range",self.maximum),("Range interval",self.step),("Wind speed",self.wind),("Wind angle",self.wind_angle)]: f.addRow(label,widget)
         grid.addWidget(env,0,2); root.addLayout(grid)
+        stats_box=QGroupBox("LIVE WEAPON BUILD STATS  /  SELECTED PARTS")
+        stats_layout=QGridLayout(stats_box)
+        self.build_stat_values={}
+        for index,(key,label) in enumerate([
+            ("ergonomics","ERGONOMICS"),
+            ("vertical_recoil","VERTICAL RECOIL"),
+            ("horizontal_recoil","HORIZONTAL RECOIL"),
+            ("weight","WEIGHT"),
+            ("accuracy_modifier","ACCURACY MODIFIER"),
+        ]):
+            tile=QFrame()
+            tile.setStyleSheet("QFrame{background:#151f2a;border:1px solid #2b3948;border-radius:7px}")
+            tile_layout=QVBoxLayout(tile)
+            title=QLabel(label); title.setStyleSheet("color:#91a2b2;font-size:8pt")
+            value=QLabel("—"); value.setStyleSheet("font-size:15pt;font-weight:700;color:#e4b45f")
+            detail=QLabel("Base —"); detail.setStyleSheet("color:#91a2b2;font-size:8pt")
+            tile_layout.addWidget(title); tile_layout.addWidget(value); tile_layout.addWidget(detail)
+            stats_layout.addWidget(tile,0,index)
+            self.build_stat_values[key]=(value,detail)
+        self.build_stats_note=QLabel("Select a weapon to calculate its build stats. Values update as compatible parts are added.")
+        self.build_stats_note.setWordWrap(True); self.build_stats_note.setStyleSheet("color:#91a2b2;font-size:8pt")
+        stats_layout.addWidget(self.build_stats_note,1,0,1,5)
+        root.addWidget(stats_box)
         actions=QHBoxLayout(); calc=QPushButton("CALCULATE DOPE"); calc.setObjectName("go"); calc.clicked.connect(self.calculate); actions.addWidget(calc); actions.addStretch()
         self.unit=QComboBox(); self.unit.addItems(["MIL","MOA"]); self.unit.currentTextChanged.connect(self.fill_table); actions.addWidget(QLabel("Hold unit")); actions.addWidget(self.unit); root.addLayout(actions)
         cards=QHBoxLayout(); self.metrics=[]
@@ -155,6 +179,43 @@ class Window(QMainWindow):
     def weapon_changed(self,*_):
         self.attachment_selections.clear()
         self.rebuild_attachment_slots()
+        self.refresh_build_stats()
+
+    def refresh_build_stats(self):
+        weapon=self.weapon_name.currentData()
+        if not weapon:
+            for value,detail in self.build_stat_values.values():
+                value.setText("—"); detail.setText("Base —")
+            self.build_stats_note.setText("Select a weapon to calculate its build stats.")
+            return
+        by_id={item_id(part):part for part in self.parts if item_id(part)}
+        selected=[by_id[key] for key in self.attachment_selections.values() if key in by_id]
+        stats=calculate_build_stats(weapon,selected)
+
+        def show(key,formatter):
+            value_label,detail_label=self.build_stat_values[key]
+            stat=stats[key]
+            if stat["final"] is None:
+                value_label.setText("Not supplied")
+                detail_label.setText("Base stat unavailable in game data")
+                return
+            value_label.setText(formatter(stat["final"]))
+            base=stat["base"]
+            delta=stat["delta"]
+            if key=="accuracy_modifier":
+                detail_label.setText(f"Combined modifier {formatter(delta)}")
+            else:
+                detail_label.setText(f"Base {formatter(base)}  •  Change {formatter(delta, signed=True)}")
+
+        show("ergonomics",lambda v,signed=False:f"{v:+.1f}" if signed else f"{v:.1f}")
+        show("vertical_recoil",lambda v,signed=False:f"{v:+.1f}" if signed else f"{v:.1f}")
+        show("horizontal_recoil",lambda v,signed=False:f"{v:+.1f}" if signed else f"{v:.1f}")
+        show("weight",lambda v,signed=False:f"{v:+.3f} kg" if signed else f"{v:.3f} kg")
+        show("accuracy_modifier",lambda v,signed=False:f"{(v*100 if abs(v)<=1 else v):+.2f}%" if signed else f"{(v*100 if abs(v)<=1 else v):.2f}%")
+        self.build_stats_note.setText(
+            f"{stats['selected_parts']} selected attachment(s). Recoil applies the combined attachment modifier to the weapon's base vertical and horizontal values. "
+            "Raid skills, armour penalties, durability and other player effects are not included."
+        )
 
     def rebuild_attachment_slots(self):
         while self.attachment_form.rowCount():
@@ -211,6 +272,7 @@ class Window(QMainWindow):
         if selected:
             self.attachment_selections[path]=item_id(selected)
         QTimer.singleShot(0,self.rebuild_attachment_slots)
+        QTimer.singleShot(0,self.refresh_build_stats)
 
     def update_effective_velocity(self,*_):
         try:
