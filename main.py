@@ -175,7 +175,7 @@ class Window(QMainWindow):
         self.armor_blunt_result=QLabel("—")
         for label,widget in [
             ("Layer 1 class",self.armor_class),("Layer 1 durability",self.armor_durability),
-            ("Layer 1 material",self.armor_material),("Ammo armor damage % (manual)",self.armor_damage_pct),
+            ("Layer 1 material",self.armor_material),("Ammo armor damage % (live when available)",self.armor_damage_pct),
             ("Layer 2",self.armor_layer2_enabled),("Layer 2 class",self.armor_layer2_class),
             ("Layer 2 durability",self.armor_layer2_durability),("Layer 2 material",self.armor_layer2_material),
             ("Layer 3",self.armor_layer3_enabled),("Layer 3 class",self.armor_layer3_class),
@@ -250,7 +250,15 @@ class Window(QMainWindow):
         else:
             self.bc.setValue(.35)
             bc_note='BC not supplied • .350 is a clearly marked placeholder; replace with a verified value'
+        if x.get("armor_damage_pct") is not None:
+            self.armor_damage_pct.setValue(max(0.0,min(200.0,float(x["armor_damage_pct"]))))
+            self.armor_damage_pct.setToolTip("Loaded from current Tarkov.dev ammunition properties.")
+        else:
+            self.armor_damage_pct.setToolTip("No live armor-damage stat for this round; enter a verified percentage manually.")
         extra=[]
+        if x.get("fragmentation_chance") is not None: extra.append(f'Frag {float(x["fragmentation_chance"])*100:.1f}%')
+        if x.get("ricochet_chance") is not None: extra.append(f'Ricochet {float(x["ricochet_chance"])*100:.1f}%')
+        if x.get("penetration_deviation") is not None: extra.append(f'Pen deviation {x["penetration_deviation"]}')
         if x.get("accuracy_modifier") is not None: extra.append(f'Acc {x["accuracy_modifier"]*100:+.1f}%')
         if x.get("recoil_modifier") is not None: extra.append(f'Recoil {x["recoil_modifier"]*100:+.1f}%')
         if x.get("bullet_mass_g") is not None: extra.append(f'{x["bullet_mass_g"]:.2f} g')
