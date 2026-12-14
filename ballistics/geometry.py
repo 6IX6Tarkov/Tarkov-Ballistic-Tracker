@@ -16,3 +16,30 @@ def calculate_height_over_bore(rail_to_bore_mm, ring_height_mm, scope_tube_diame
     if min(rail, ring, tube) < 0:
         raise ValueError("HOB dimensions cannot be negative.")
     return rail + ring + tube / 2.0
+
+
+
+def normalize_weapon_geometry(record):
+    """Return bounded, finite saved HOB dimensions or safe UI defaults."""
+    if not isinstance(record, dict):
+        record = {}
+
+    def dimension(key, default):
+        try:
+            value = float(record.get(key, default))
+        except (TypeError, ValueError, OverflowError):
+            return default
+        if not math.isfinite(value) or not 0 <= value <= 150:
+            return default
+        return value
+
+    rail = dimension("rail_to_bore_mm", 0.0)
+    ring = dimension("ring_height_mm", 10.0)
+    tube = dimension("scope_tube_diameter_mm", 30.0)
+    supported_tubes = (25.4, 30.0, 34.0, 35.0)
+    tube = min(supported_tubes, key=lambda size: abs(size - tube))
+    return {
+        "rail_to_bore_mm": rail,
+        "ring_height_mm": ring,
+        "scope_tube_diameter_mm": tube,
+    }
