@@ -424,7 +424,7 @@ class Window(QMainWindow):
             self.penetration_falloff_exponent=defaults["penetration_exponent"]
             if saved:
                 status="Saved fit is stale • recalibrate after drag/base-stat changes"
-                tooltip="The saved fit was made with a different drag scale, ballistic coefficient or ammunition base stats; default exponents are active."
+                tooltip="The saved fit was made with different muzzle velocity, drag calibration, ballistic coefficient or ammunition base stats; default exponents are active."
             else:
                 status="Default falloff exponents • damage 0.91 • penetration 0.75"
                 tooltip="No in-game terminal falloff calibration saved for this ammunition."
