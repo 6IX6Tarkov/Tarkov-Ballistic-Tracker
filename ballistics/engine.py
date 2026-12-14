@@ -7,12 +7,22 @@ DT = 0.002
 
 
 def apply_velocity_modifiers(base_velocity_mps, *modifiers_pct):
-    values = (base_velocity_mps,) + tuple(modifiers_pct)
-    if not all(math.isfinite(v) for v in values):
+    try:
+        values = tuple(float(value) for value in (base_velocity_mps,) + tuple(modifiers_pct))
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Velocity and modifiers must be numeric.") from exc
+    if not all(math.isfinite(value) for value in values):
         raise ValueError("Velocity and modifiers must be finite numbers.")
-    if base_velocity_mps <= 0 or sum(modifiers_pct) <= -100:
+    base_velocity, *modifiers = values
+    combined_modifier = sum(modifiers)
+    if not math.isfinite(combined_modifier):
+        raise ValueError("Combined velocity modifier must be finite.")
+    if base_velocity <= 0 or combined_modifier <= -100:
         raise ValueError("Invalid base velocity or combined velocity modifier.")
-    return base_velocity_mps * (1 + sum(modifiers_pct) / 100)
+    result = base_velocity * (1 + combined_modifier / 100)
+    if not math.isfinite(result) or result <= 0:
+        raise ValueError("Modified muzzle velocity is outside the supported numeric range.")
+    return result
 
 
 @dataclass(frozen=True)
