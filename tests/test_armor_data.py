@@ -61,6 +61,13 @@ class ArmorDataTests(unittest.TestCase):
         }])[0]
         self.assertIsNone(result["durability"])
 
+    def test_excessive_maximum_durability_is_not_silently_clipped(self):
+        result=armor_items([{
+            "id":"huge-armor","name":"Huge Armor","types":["armor"],
+            "properties":{"class":4,"durability":2000,"material":"Ceramic"},
+        }])[0]
+        self.assertIsNone(result["durability"])
+
     def test_ignores_non_armor_items(self):
         self.assertEqual(armor_items([{"id": "gun", "types": ["gun"], "properties": {}}]), [])
 
