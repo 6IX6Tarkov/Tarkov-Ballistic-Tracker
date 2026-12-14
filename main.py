@@ -313,7 +313,6 @@ class Window(QMainWindow):
         if hasattr(self,"drag_cal_status"):
             self.drag_cal_status.setText(f"Saved calibration • drag scale {self.drag_scale:.4f}" if calibration_key in self.drag_calibrations else "Default drag curve • scale 1.000")
             self.drag_cal_status.setToolTip("")
-        self.validate_active_terminal_calibration()
         if x.get("velocity_mps") is not None:
             self.vel.setValue(float(x["velocity_mps"]))
         if x.get("bc") is not None:
@@ -342,6 +341,7 @@ class Window(QMainWindow):
         )
         self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
         self.update_effective_velocity()
+        self.validate_active_terminal_calibration()
     def validate_active_terminal_calibration(self,*_):
         ammo=self.round.currentData() if hasattr(self,"round") else None
         if not ammo:
@@ -358,7 +358,11 @@ class Window(QMainWindow):
                     math.isclose(float(fit["drag_scale"]),self.drag_scale,rel_tol=1e-5,abs_tol=1e-6)
                     and math.isclose(float(fit["base_damage"]),float(ammo["damage"]),rel_tol=1e-6,abs_tol=1e-6)
                     and math.isclose(float(fit["base_penetration"]),float(ammo["penetration"]),rel_tol=1e-6,abs_tol=1e-6)
-                    and math.isclose(float(fit["ballistic_coefficient"]),float(ammo.get("bc") or .35),rel_tol=1e-6,abs_tol=1e-6)
+                    and math.isclose(float(fit["ballistic_coefficient"]),self.bc.value(),rel_tol=1e-6,abs_tol=1e-6)
+                    and math.isclose(float(fit["muzzle_velocity_mps"]),apply_velocity_modifiers(
+                        self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),
+                        self.weapon_mod.value(),getattr(self,"attachment_velocity_mod",0.0)
+                    ),rel_tol=1e-5,abs_tol=1e-4)
                 )
             except (KeyError,TypeError,ValueError,OverflowError):
                 valid=False
@@ -709,8 +713,12 @@ class Window(QMainWindow):
                 self.weapon_mod.value(), getattr(self,"attachment_velocity_mod",0.0)
             )
             self.final_velocity.setText(f"{final:.1f} m/s")
+            if hasattr(self,"terminal_cal_status"):
+                self.validate_active_terminal_calibration()
         except ValueError:
             self.final_velocity.setText("INVALID MODIFIERS")
+            if hasattr(self,"terminal_cal_status"):
+                self.validate_active_terminal_calibration()
     def add_round(self):
         d=QDialog(self); d.setWindowTitle("Add ammunition"); form=QFormLayout(d)
         name=QLineEdit(); caliber=QLineEdit(); vel=QDoubleSpinBox(); vel.setRange(0,2000); vel.setSuffix(" m/s")
@@ -817,6 +825,7 @@ class Window(QMainWindow):
                 "base_damage":float(base_damage),
                 "base_penetration":float(base_penetration),
                 "ballistic_coefficient":self.bc.value(),
+                "muzzle_velocity_mps":muzzle,
             }
             write_json_atomic(TERMINAL_CALIBRATION_DB,self.terminal_calibrations)
             self.damage_falloff_exponent=fit["damage_exponent"]
