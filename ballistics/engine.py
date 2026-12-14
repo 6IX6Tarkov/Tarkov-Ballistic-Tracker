@@ -226,7 +226,7 @@ def calibrate_terminal_falloff_exponents(
             (float(velocity), float(damage), float(penetration))
             for velocity, damage, penetration in measurements
         )
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("Measurements must be (impact velocity, damage, penetration) triples.")
     if len(samples) < 2:
         raise ValueError("At least two terminal-stat measurements are required.")
@@ -342,7 +342,7 @@ def drag_fit_diagnostics(muzzle_velocity_mps, ballistic_coefficient, measurement
         raise ValueError("Muzzle velocity, ballistic coefficient and drag scale must be finite and positive.")
     try:
         samples = tuple((float(distance), float(velocity)) for distance, velocity in measurements)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("Measurements must be (distance, velocity) pairs.")
     if not samples:
         raise ValueError("At least one measurement is required for fit diagnostics.")
@@ -454,7 +454,7 @@ def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient,
         raise ValueError("Muzzle velocity and ballistic coefficient must be positive.")
     try:
         samples = tuple((float(distance), float(velocity)) for distance, velocity in measurements)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError("Measurements must be (distance, velocity) pairs.")
     if len(samples) < 2:
         raise ValueError("At least two measured ranges are required.")
