@@ -196,6 +196,26 @@ def slot_items(slot, items):
     return sorted(result, key=lambda item: str(item.get("name") or item.get("shortName") or "").casefold())
 
 
+def item_conflicts(first, second):
+    """Return whether two live item records explicitly conflict with each other."""
+    first_id, second_id = _id(first), _id(second)
+    if not first_id or not second_id:
+        return False
+    first_conflicts = {_id(value) for value in (first or {}).get("conflictingItems") or []}
+    second_conflicts = {_id(value) for value in (second or {}).get("conflictingItems") or []}
+    return second_id in first_conflicts or first_id in second_conflicts
+
+
+def filter_conflicting_items(candidates, selected_items):
+    """Exclude candidates with explicit item conflicts against installed parts."""
+    selected = [item for item in (selected_items or []) if isinstance(item, dict)]
+    return [
+        candidate for candidate in (candidates or [])
+        if isinstance(candidate, dict)
+        and not any(item_conflicts(candidate, installed) for installed in selected)
+    ]
+
+
 def weapon_items(items):
     return sorted(
         [item for item in items if "gun" in (item.get("types") or [])],
