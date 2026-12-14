@@ -95,6 +95,13 @@ class AmmunitionTests(unittest.TestCase):
         self.assertIsNone(result["velocity_mps"])
         self.assertIsNone(result["bc"])
 
+    def test_ballistic_coefficient_below_supported_minimum_remains_unknown(self):
+        result=ammunition_items([{
+            "id":"low-bc","name":"Low BC","types":["ammo"],
+            "properties":{"ballisticCoeficient":.01},
+        }])[0]
+        self.assertIsNone(result["bc"])
+
     def test_missing_velocity_and_bc_remain_unknown(self):
         result = ammunition_items([{
             "id": "ammo-2", "name": "Unknown Round", "types": ["ammo"],
