@@ -118,7 +118,7 @@ class Window(QMainWindow):
         refresh_parts_button=QPushButton("↻ Refresh compatible parts")
         refresh_parts_button.clicked.connect(lambda: self.refresh_parts(refresh=True))
         w.addRow("Game mode",self.game_mode); w.addRow(refresh_parts_button)
-        for label,widget in [("Gun / weapon",self.weapon_name),("Barrel length",self.barrel_length),("Muzzle device",self.muzzle_device),("Scope / optic",self.scope_name),("Ring height (rail to tube bottom)",self.ring_height),("Scope tube diameter / ring size",self.scope_tube),("Weapon rail to bore center",self.rail_bore),("Calculated height over bore",self.hob),("Barrel velocity modifier",self.barrel_mod),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
+        for label,widget in [("Gun / weapon",self.weapon_name),("Barrel length",self.barrel_length),("Muzzle device",self.muzzle_device),("Scope / optic",self.scope_name),("Ring height (rail to tube bottom)",self.ring_height),("Scope tube diameter / ring size",self.scope_tube),("Weapon rail to bore center",self.rail_bore),("Calculated height over bore",self.hob),("Additional manual barrel velocity modifier",self.barrel_mod),("Additional manual velocity modifier (beyond live attachments)",self.muzzle_mod),("Other manual weapon velocity modifier",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
         self.attachment_box=QGroupBox("COMPATIBLE ATTACHMENTS"); self.attachment_form=QFormLayout(self.attachment_box)
         w.addRow(self.attachment_box)
         for control in (self.vel,self.barrel_mod,self.muzzle_mod,self.weapon_mod):
@@ -428,13 +428,16 @@ class Window(QMainWindow):
     def refresh_build_stats(self):
         weapon=self.weapon_name.currentData()
         if not weapon:
+            self.attachment_velocity_mod=0.0
             for value,detail in self.build_stat_values.values():
                 value.setText("—"); detail.setText("Base —")
             self.build_stats_note.setText("Select a weapon to calculate its build stats.")
+            self.update_effective_velocity()
             return
         by_id={item_id(part):part for part in self.parts if item_id(part)}
         selected=[by_id[key] for key in self.attachment_selections.values() if key in by_id]
         stats=calculate_build_stats(weapon,selected)
+        self.attachment_velocity_mod=stats["muzzle_velocity_modifier_pct"]
 
         def show(key,formatter):
             value_label,detail_label=self.build_stat_values[key]
@@ -468,12 +471,14 @@ class Window(QMainWindow):
             muzzle_lines.append(
                 f"{part_name}: Ergo {detail.get('ergonomics', 0):+.1f} | "
                 f"Recoil {detail.get('recoil', 0) * 100:+.1f}% | "
-                f"Accuracy {detail.get('accuracy', 0) * 100:+.2f}%"
+                f"Accuracy {detail.get('accuracy', 0) * 100:+.2f}% | "
+                f"Muzzle velocity {detail.get('velocity_pct', 0):+.2f}%"
             )
         muzzle_note = "   •   ".join(muzzle_lines) if muzzle_lines else "No muzzle device selected."
         self.build_stats_note.setText(
             f"{stats['selected_parts']} installed part(s). Combined attachment recoil modifier: "
-            f"{stats['recoil_modifier'] * 100:+.1f}%. {muzzle_note} "
+            f"{stats['recoil_modifier'] * 100:+.1f}%. Live attachment muzzle-velocity modifier: "
+            f"{self.attachment_velocity_mod:+.2f}%. {muzzle_note} "
             "Tarkov.dev modifiers are used; player skills, armour penalties and durability are excluded."
         )
 
@@ -565,7 +570,10 @@ class Window(QMainWindow):
 
     def update_effective_velocity(self,*_):
         try:
-            final=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
+            final=apply_velocity_modifiers(
+                self.vel.value(), self.barrel_mod.value(), self.muzzle_mod.value(),
+                self.weapon_mod.value(), getattr(self,"attachment_velocity_mod",0.0)
+            )
             self.final_velocity.setText(f"{final:.1f} m/s")
         except ValueError:
             self.final_velocity.setText("INVALID MODIFIERS")
