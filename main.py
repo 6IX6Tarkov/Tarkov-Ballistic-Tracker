@@ -1,5 +1,5 @@
 """Single-page PySide6 desktop ballistic tracker."""
-import csv, json, sys
+import csv, json, sys, os, shutil
 from pathlib import Path
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -7,8 +7,12 @@ from PySide6.QtWidgets import *
 
 from ballistics.engine import Shot, calculate_dope
 
-ROOT=Path(__file__).resolve().parent
-DB=ROOT/"data"/"ammunition.json"
+BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
+USER_DATA.mkdir(parents=True, exist_ok=True)
+DB=USER_DATA/"ammunition.json"
+if not DB.exists():
+    shutil.copy2(BUNDLE_ROOT/"data"/"ammunition.json", DB)
 
 class Plot(QWidget):
     def __init__(self):
