@@ -32,6 +32,10 @@ class HeightOverBoreTests(unittest.TestCase):
             "scope_tube_diameter_mm":30.0,
         })
 
+    def test_saved_ring_height_respects_control_maximum(self):
+        result=normalize_weapon_geometry({"ring_height_mm":120})
+        self.assertEqual(result["ring_height_mm"],10.0)
+
     def test_saved_geometry_preserves_valid_measurements(self):
         result=normalize_weapon_geometry({
             "rail_to_bore_mm":38.5,
