@@ -25,6 +25,15 @@ class JsonStorageTests(unittest.TestCase):
             path.write_text("{not json", encoding="utf-8")
             self.assertEqual(read_json(path, []), [])
 
+    def test_non_finite_payload_is_rejected_without_replacing_previous_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"settings.json"
+            write_json_atomic(path,{"safe":True})
+            with self.assertRaises(ValueError):
+                write_json_atomic(path,{"unsafe":float("nan")})
+            self.assertEqual(read_json(path,{}),{"safe":True})
+            self.assertEqual([item.name for item in Path(folder).iterdir()],["settings.json"])
+
     def test_atomic_write_leaves_no_temporary_file(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
