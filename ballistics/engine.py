@@ -357,8 +357,8 @@ def calibrate_drag_curve_multi(muzzle_velocity_mps, ballistic_coefficient, measu
            for distance,velocity in samples):
         raise ValueError("Each measured range and velocity must be positive; velocity must be below muzzle velocity.")
     best=None
-    for index in range(36):
-        exponent=.5+index*.1
+    for index in range(15):
+        exponent=.5+index*.25
         try:
             scale=calibrate_drag_scale_multi(
                 muzzle_velocity_mps,ballistic_coefficient,samples,exponent
@@ -376,7 +376,7 @@ def calibrate_drag_curve_multi(muzzle_velocity_mps, ballistic_coefficient, measu
     _,scale,center,_=best
     refined=[]
     for index in range(-10,11):
-        exponent=min(4.0,max(.5,center+index*.005))
+        exponent=min(4.0,max(.5,center+index*.0125))
         try:
             fitted_scale=calibrate_drag_scale_multi(
                 muzzle_velocity_mps,ballistic_coefficient,samples,exponent
@@ -466,7 +466,7 @@ def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient,
     x1 = high - ratio * (high - low)
     x2 = low + ratio * (high - low)
     f1, f2 = loss(x1), loss(x2)
-    for _ in range(40):
+    for _ in range(24):
         if f1 <= f2:
             high, x2, f2 = x2, x1, f1
             x1 = high - ratio * (high - low)
