@@ -184,6 +184,14 @@ class Window(QMainWindow):
             return cls,dur,mat
         self.armor_layer2_class,self.armor_layer2_durability,self.armor_layer2_material=make_layer_controls()
         self.armor_layer3_class,self.armor_layer3_durability,self.armor_layer3_material=make_layer_controls()
+        def make_penetration_loss_control():
+            control=QDoubleSpinBox(); control.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus)
+            control.setRange(0,100); control.setDecimals(2); control.setSuffix(" %")
+            control.setToolTip("Enter only a percentage measured from controlled in-game tests. Zero means unknown / not calibrated.")
+            return control
+        self.layer1_pen_loss=make_penetration_loss_control()
+        self.layer2_pen_loss=make_penetration_loss_control()
+        self.layer3_pen_loss=make_penetration_loss_control()
         self.armor_layer2_max_durability=QDoubleSpinBox(); self.armor_layer2_max_durability.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_layer2_max_durability.setRange(1,1000); self.armor_layer2_max_durability.setValue(100); self.armor_layer2_max_durability.setSuffix(" pts")
         self.armor_layer3_max_durability=QDoubleSpinBox(); self.armor_layer3_max_durability.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_layer3_max_durability.setRange(1,1000); self.armor_layer3_max_durability.setValue(100); self.armor_layer3_max_durability.setSuffix(" pts")
         self.armor_repeat_shots=QSpinBox(); self.armor_repeat_shots.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_repeat_shots.setRange(1,100); self.armor_repeat_shots.setValue(5); self.armor_repeat_shots.setSuffix(" hits")
@@ -197,11 +205,11 @@ class Window(QMainWindow):
         for label,widget in [
             ("Layer 1 class",self.armor_class),("Layer 1 durability remaining",self.armor_durability),
             ("Layer 1 maximum durability",self.armor_max_durability),
-            ("Layer 1 material",self.armor_material),("Ammo armor damage % (live when available)",self.armor_damage_pct),
+            ("Layer 1 material",self.armor_material),("Penetration loss after layer 1 (measured %)",self.layer1_pen_loss),("Ammo armor damage % (live when available)",self.armor_damage_pct),
             ("Layer 2",self.armor_layer2_enabled),("Layer 2 class",self.armor_layer2_class),
-            ("Layer 2 durability remaining",self.armor_layer2_durability),("Layer 2 maximum durability",self.armor_layer2_max_durability),("Layer 2 material",self.armor_layer2_material),
+            ("Layer 2 durability remaining",self.armor_layer2_durability),("Layer 2 maximum durability",self.armor_layer2_max_durability),("Layer 2 material",self.armor_layer2_material),("Penetration loss after layer 2 (measured %)",self.layer2_pen_loss),
             ("Layer 3",self.armor_layer3_enabled),("Layer 3 class",self.armor_layer3_class),
-            ("Layer 3 durability remaining",self.armor_layer3_durability),("Layer 3 maximum durability",self.armor_layer3_max_durability),("Layer 3 material",self.armor_layer3_material),
+            ("Layer 3 durability remaining",self.armor_layer3_durability),("Layer 3 maximum durability",self.armor_layer3_max_durability),("Layer 3 material",self.armor_layer3_material),("Penetration loss after layer 3 (measured %)",self.layer3_pen_loss),
             ("Armor coverage at impact zone",self.armor_coverage),("Blunt damage if blocked (manual)",self.armor_blunt),
             ("All-layer penetration chance",self.armor_pen_result),("Expected health damage",self.armor_damage_result),
             ("Expected blunt damage",self.armor_blunt_result),("Expected durability loss / hit",self.armor_durability_result),
@@ -609,20 +617,23 @@ class Window(QMainWindow):
                     "durability_pct":self.armor_durability.value(),
                     "material":self.armor_material.currentData(),
                     "armor_damage_pct":self.armor_damage_pct.value(),
-                    "max_durability":self.armor_max_durability.value()
+                    "max_durability":self.armor_max_durability.value(),
+                    "penetration_loss_pct":self.layer1_pen_loss.value()
                 }]
                 if self.armor_layer2_enabled.isChecked():
                     layers.append({"armor_class":self.armor_layer2_class.currentData(),
                         "durability_pct":self.armor_layer2_durability.value(),
                         "material":self.armor_layer2_material.currentData(),
                         "armor_damage_pct":self.armor_damage_pct.value(),
-                        "max_durability":self.armor_layer2_max_durability.value()})
+                        "max_durability":self.armor_layer2_max_durability.value(),
+                        "penetration_loss_pct":self.layer2_pen_loss.value()})
                 if self.armor_layer3_enabled.isChecked():
                     layers.append({"armor_class":self.armor_layer3_class.currentData(),
                         "durability_pct":self.armor_layer3_durability.value(),
                         "material":self.armor_layer3_material.currentData(),
                         "armor_damage_pct":self.armor_damage_pct.value(),
-                        "max_durability":self.armor_layer3_max_durability.value()})
+                        "max_durability":self.armor_layer3_max_durability.value(),
+                        "penetration_loss_pct":self.layer3_pen_loss.value()})
                 guarantee=evaluate_guaranteed_armor_penetration(
                     terminal.penetration_at_range if terminal.penetration_at_range is not None else x["penetration"],
                     self.armor_class.currentData(), self.armor_durability.value(),
