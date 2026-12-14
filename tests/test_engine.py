@@ -221,6 +221,12 @@ class EngineTests(unittest.TestCase):
     def test_velocity_modifiers_stack_additively(self):
         self.assertAlmostEqual(apply_velocity_modifiers(900,5,-2,1),936)
 
+    def test_velocity_modifier_rejects_overflow_and_malformed_inputs(self):
+        for args in ((1e308,100),(900,"not-a-number"),(900,1e308,1e308)):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    apply_velocity_modifiers(*args)
+
     def test_invalid_velocity_modifier(self):
         with self.assertRaises(ValueError):
             apply_velocity_modifiers(900,-100)
