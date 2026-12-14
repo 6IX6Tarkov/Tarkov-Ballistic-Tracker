@@ -1,6 +1,6 @@
 import unittest
 
-from ballistics.compatibility import attachment_slots, slot_items, weapon_items, _items_from_payload
+from ballistics.compatibility import (attachment_slots, slot_items, weapon_items, _items_from_payload, item_conflicts, filter_conflicting_items)
 
 
 class CompatibilityTests(unittest.TestCase):
@@ -52,6 +52,25 @@ class CompatibilityTests(unittest.TestCase):
             {"id": "muzzle-bad", "categories": [{"id": "muzzle-category"}]},
         ]
         self.assertEqual([item["id"] for item in slot_items(slot, candidates)], ["muzzle-good"])
+
+    def test_explicit_item_conflicts_are_symmetric(self):
+        brake = {"id": "brake", "conflictingItems": ["suppressor"]}
+        suppressor = {"id": "suppressor"}
+        optic = {"id": "optic"}
+        self.assertTrue(item_conflicts(brake, suppressor))
+        self.assertTrue(item_conflicts(suppressor, brake))
+        self.assertFalse(item_conflicts(brake, optic))
+
+    def test_conflicting_candidates_are_removed(self):
+        installed = {"id": "brake", "conflictingItems": [{"id": "suppressor"}]}
+        candidates = [
+            {"id": "suppressor", "name": "Suppressor"},
+            {"id": "optic", "name": "Optic"},
+        ]
+        self.assertEqual(
+            [item["id"] for item in filter_conflicting_items(candidates, [installed])],
+            ["optic"],
+        )
 
     def test_items_payload_and_translation_dictionary_are_joined(self):
         payload = {"data": {"item-id": {"id": "item-id", "name": "item-id Name", "types": ["gun"]}}}
