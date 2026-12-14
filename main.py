@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
-from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers
+from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale
 from ballistics.compatibility import load_parts, weapon_items, attachment_slots, slot_items, item_id
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
@@ -18,6 +18,7 @@ USER_DATA.mkdir(parents=True, exist_ok=True)
 DB=USER_DATA/"ammunition.json"
 PARTS_CACHE=USER_DATA/"weapon_parts.json"
 GEOMETRY_DB=USER_DATA/"weapon_geometry.json"
+CALIBRATION_DB=USER_DATA/"drag_calibration.json"
 if not DB.exists():
     shutil.copy2(BUNDLE_ROOT/"data"/"ammunition.json", DB)
 
@@ -44,6 +45,11 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle("Tarkov Ballistic Tracker"); self.resize(1420,940)
         self.user_ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.live_ammo=[]; self.ammo=self.user_ammo; self.filtered_ammo=self.ammo; self.rows=[]; self.parts=[]; self.attachment_selections={}
+        try:
+            self.drag_calibrations=json.loads(CALIBRATION_DB.read_text(encoding="utf-8"))
+        except (OSError,json.JSONDecodeError):
+            self.drag_calibrations={}
+        self.drag_scale=1.0
         try:
             self.weapon_geometry=json.loads(GEOMETRY_DB.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -125,7 +131,22 @@ class Window(QMainWindow):
         self.wind_angle=QDoubleSpinBox(); self.wind_angle.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.wind_angle.setRange(0,360); self.wind_angle.setSuffix("°"); self.wind_angle.setValue(90)
         for label,widget in [("Maximum range",self.maximum),("Range interval",self.step),("Wind speed",self.wind),("Wind angle",self.wind_angle)]: f.addRow(label,widget)
         grid.addWidget(env,0,2); root.addLayout(grid)
-        armor_box=QGroupBox("ARMOR INTERACTION / COMMUNITY-DATAMINED REFERENCE")
+        calibration_box=QGroupBox("IN-GAME DRAG CALIBRATION")
+        calibration_form=QFormLayout(calibration_box)
+        self.calibration_distance=QSpinBox(); self.calibration_distance.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.calibration_distance.setRange(25,2000); self.calibration_distance.setSingleStep(25); self.calibration_distance.setValue(400); self.calibration_distance.setSuffix(" m")
+        self.calibration_velocity=QDoubleSpinBox(); self.calibration_velocity.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.calibration_velocity.setRange(1,2000); self.calibration_velocity.setDecimals(1); self.calibration_velocity.setSuffix(" m/s")
+        self.drag_cal_status=QLabel("Default drag curve • scale 1.000")
+        calibrate_button=QPushButton("FIT DRAG TO MEASURED VELOCITY")
+        calibrate_button.clicked.connect(self.calibrate_drag)
+        calibration_form.addRow("Known range",self.calibration_distance)
+        calibration_form.addRow("Measured in-game velocity",self.calibration_velocity)
+        calibration_form.addRow(calibrate_button)
+        calibration_form.addRow("Active calibration",self.drag_cal_status)
+        calibration_note=QLabel("Enter a measured projectile speed at a known range from a controlled in-game test. Calibration is saved per ammunition item and scales the drag curve; do not use guessed or third-party unverified measurements.")
+        calibration_note.setWordWrap(True); calibration_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
+        calibration_form.addRow(calibration_note)
+        root.addWidget(calibration_box)
+                armor_box=QGroupBox("ARMOR INTERACTION / COMMUNITY-DATAMINED REFERENCE")
         armor_form=QFormLayout(armor_box)
         self.armor_class=QComboBox()
         for level in range(1,7): self.armor_class.addItem(f"Class {level}",level)
@@ -217,6 +238,10 @@ class Window(QMainWindow):
     def ammo_changed(self,*_):
         x=self.round.currentData()
         if not x:return
+        calibration_key=str(x.get("id") or x.get("name") or "")
+        self.drag_scale=float(self.drag_calibrations.get(calibration_key,1.0))
+        if hasattr(self,"drag_cal_status"):
+            self.drag_cal_status.setText(f"Saved calibration • drag scale {self.drag_scale:.4f}" if calibration_key in self.drag_calibrations else "Default drag curve • scale 1.000")
         if x.get("velocity_mps") is not None:
             self.vel.setValue(float(x["velocity_mps"]))
         if x.get("bc") is not None:
@@ -456,12 +481,29 @@ class Window(QMainWindow):
         self.ammo=merge_ammunition(self.live_ammo,self.user_ammo)
         self.filtered_ammo=compatible_ammunition(self.weapon_name.currentData(),self.ammo)
         self.refresh_ammo(name.text().strip())
+    def calibrate_drag(self):
+        try:
+            x=self.round.currentData()
+            if not x or not x.get("velocity_mps"):
+                raise ValueError("Select ammunition with a verified muzzle velocity first.")
+            muzzle=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
+            scale=calibrate_drag_scale(muzzle,self.bc.value(),self.calibration_distance.value(),self.calibration_velocity.value())
+            key=str(x.get("id") or x.get("name") or "")
+            if not key: raise ValueError("Selected ammunition has no stable identifier.")
+            self.drag_calibrations[key]=scale
+            CALIBRATION_DB.write_text(json.dumps(self.drag_calibrations,indent=2),encoding="utf-8")
+            self.drag_scale=scale
+            self.drag_cal_status.setText(f"Calibrated • drag scale {scale:.4f} • saved for {x.get('name','ammo')}")
+            self.status.setText("DRAG CALIBRATION SAVED")
+            self.calculate()
+        except (ValueError,OSError) as e:
+            QMessageBox.warning(self,"Drag calibration unavailable",str(e))
     def calculate(self):
         try:
             x=self.round.currentData()
             if not x or not x.get("velocity_mps"):raise ValueError("This round has no muzzle velocity. Enter a verified value first.")
             final_velocity=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
-            shot=Shot(final_velocity,self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value(),x.get('bullet_mass_g'),x.get('damage'),x.get('penetration'))
+            shot=Shot(final_velocity,self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value(),x.get('bullet_mass_g'),x.get('damage'),x.get('penetration'),self.drag_scale)
             self.rows=calculate_dope(shot); self.plot.rows=self.rows; self.plot.update(); self.fill_table()
             if x.get("penetration") is not None and x.get("damage") is not None:
                 terminal=self.rows[-1]
