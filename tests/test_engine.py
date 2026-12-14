@@ -190,6 +190,10 @@ class EngineTests(unittest.TestCase):
             calculate_dope(Shot(900,.35,max_range_m=300,
                                 penetration_falloff_exponent=-.1))
 
+    def test_drag_scale_above_supported_fit_bounds_rejected(self):
+        with self.assertRaisesRegex(ValueError,"between 0.001 and 100"):
+            calculate_dope(Shot(900,.35,max_range_m=300,drag_scale=101))
+
     def test_invalid_drag_scale_rejected(self):
         with self.assertRaises(ValueError):
             calculate_dope(Shot(900,.35,max_range_m=300,drag_scale=0))
