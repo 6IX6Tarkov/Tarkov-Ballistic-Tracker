@@ -82,6 +82,12 @@ class Window(QMainWindow):
         self.weapon_name=QComboBox(); self.weapon_name.setMinimumWidth(230); self.weapon_name.setEditable(True); self.weapon_name.setInsertPolicy(QComboBox.InsertPolicy.NoInsert); self.weapon_name.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); self.weapon_name.completer().setFilterMode(Qt.MatchFlag.MatchContains); self.weapon_name.addItem("Refresh game data to load weapons", None)
         self.weapon_name.currentIndexChanged.connect(self.weapon_changed)
         self.barrel_length=QSpinBox(); self.barrel_length.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_length.setRange(0,1000); self.barrel_length.setSuffix(" mm")
+        self.muzzle_device=QLineEdit(); self.muzzle_device.setPlaceholderText("Enter muzzle device / suppressor")
+        self.scope_name=QLineEdit(); self.scope_name.setPlaceholderText("Enter optic / scope")
+        self.ring_height=QDoubleSpinBox(); self.ring_height.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.ring_height.setRange(0,100); self.ring_height.setDecimals(1); self.ring_height.setSuffix(" mm"); self.ring_height.setValue(10)
+        self.scope_tube=QDoubleSpinBox(); self.scope_tube.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.scope_tube.setRange(0,60); self.scope_tube.setDecimals(1); self.scope_tube.setSuffix(" mm"); self.scope_tube.setValue(30)
+        self.rail_bore=QDoubleSpinBox(); self.rail_bore.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.rail_bore.setRange(0,150); self.rail_bore.setDecimals(1); self.rail_bore.setSuffix(" mm"); self.rail_bore.setValue(25)
+        self.hob.setReadOnly(True); self.hob.setToolTip("Calculated from weapon rail-to-bore height + ring height + half the scope tube diameter.")
         self.barrel_mod=QDoubleSpinBox(); self.barrel_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_mod.setRange(-99,100); self.barrel_mod.setDecimals(2); self.barrel_mod.setSuffix(" %")
         self.muzzle_mod=QDoubleSpinBox(); self.muzzle_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.muzzle_mod.setRange(-99,100); self.muzzle_mod.setDecimals(2); self.muzzle_mod.setSuffix(" %")
         self.weapon_mod=QDoubleSpinBox(); self.weapon_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.weapon_mod.setRange(-99,100); self.weapon_mod.setDecimals(2); self.weapon_mod.setSuffix(" %")
@@ -90,11 +96,14 @@ class Window(QMainWindow):
         refresh_parts_button=QPushButton("↻ Refresh compatible parts")
         refresh_parts_button.clicked.connect(lambda: self.refresh_parts(refresh=True))
         w.addRow("Game mode",self.game_mode); w.addRow(refresh_parts_button)
-        for label,widget in [("Weapon",self.weapon_name),("Barrel length (manual)",self.barrel_length),("Barrel velocity modifier",self.barrel_mod),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Height over bore",self.hob),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
+        for label,widget in [("Gun / weapon",self.weapon_name),("Barrel length",self.barrel_length),("Muzzle device",self.muzzle_device),("Scope / optic",self.scope_name),("Ring height (rail to scope center)",self.ring_height),("Scope tube diameter",self.scope_tube),("Weapon rail to bore center",self.rail_bore),("Calculated height over bore",self.hob),("Barrel velocity modifier",self.barrel_mod),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
         self.attachment_box=QGroupBox("COMPATIBLE ATTACHMENTS"); self.attachment_form=QFormLayout(self.attachment_box)
         w.addRow(self.attachment_box)
         for control in (self.vel,self.barrel_mod,self.muzzle_mod,self.weapon_mod):
             control.valueChanged.connect(self.update_effective_velocity)
+        for control in (self.ring_height,self.scope_tube,self.rail_bore):
+            control.valueChanged.connect(self.update_height_over_bore)
+        self.update_height_over_bore()
         grid.addWidget(weapon,0,1)
         env=QGroupBox("RANGE & ENVIRONMENT"); f=QFormLayout(env)
         self.maximum=QSpinBox(); self.maximum.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.maximum.setRange(100,2000); self.maximum.setValue(1000); self.maximum.setSingleStep(100)
@@ -136,7 +145,7 @@ class Window(QMainWindow):
         chart=QGroupBox("TRAJECTORY PROFILE  /  DROP"); cl=QVBoxLayout(chart); self.plot=Plot(); cl.addWidget(self.plot); root.addWidget(chart)
         tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,7)
         self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
-        note=QLabel("WEAPON MODIFIERS: Final muzzle velocity applies the entered barrel, muzzle-device and other weapon velocity percentages to the ammunition base velocity. Barrel length is informational; enter the matching in-game velocity modifier rather than relying on a guessed conversion. Accuracy, recoil and ergonomics do not alter this trajectory model.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
+        note=QLabel("WEAPON SETUP: Record gun, barrel length, muzzle device and scope. Height over bore is calculated as weapon rail-to-bore height + ring height + half the scope tube diameter. Tarkov.dev does not publish reliable physical rail-to-bore dimensions, so enter that weapon-specific measurement; ring height is measured from rail surface to scope tube centerline. Barrel length and muzzle device do not independently determine HOB. Velocity modifiers remain separate manual inputs.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
         scroll.setWidget(page); self.setCentralWidget(scroll)
     def refresh_ammo(self,select=None):
         self.round.blockSignals(True); self.round.clear()
@@ -168,11 +177,13 @@ class Window(QMainWindow):
         except Exception as exc:
             self.parts=[]
             self.weapon_name.blockSignals(True); self.weapon_name.clear()
-            self.weapon_name.addItem("Game data unavailable",None)
+            self.weapon_name.addItem("Game data unavailable — type gun name",None)
+            self.weapon_name.setEditable(True)
+            self.weapon_name.setToolTip(f"Live game data could not be loaded: {type(exc).__name__}: {exc}")
             self.weapon_name.blockSignals(False)
             self.attachment_selections.clear()
             self.rebuild_attachment_slots()
-            self.status.setText("GAME DATA UNAVAILABLE")
+            self.status.setText(f"GAME DATA UNAVAILABLE • {type(exc).__name__}: {str(exc)[:100]}")
             if show_message:
                 QMessageBox.warning(self,"Weapon database unavailable",f"Could not load Tarkov.dev weapon data. Check your connection and try Refresh.\n\n{exc}")
 
@@ -273,6 +284,13 @@ class Window(QMainWindow):
             self.attachment_selections[path]=item_id(selected)
         QTimer.singleShot(0,self.rebuild_attachment_slots)
         QTimer.singleShot(0,self.refresh_build_stats)
+
+    def update_height_over_bore(self,*_):
+        # HOB is the vertical distance from bore centerline to optic centerline.
+        # Tarkov.dev does not publish physical rail-to-bore dimensions, so that
+        # weapon-specific measurement remains an explicit input rather than a guess.
+        calculated=self.rail_bore.value()+self.ring_height.value()+self.scope_tube.value()/2
+        self.hob.setValue(calculated)
 
     def update_effective_velocity(self,*_):
         try:
