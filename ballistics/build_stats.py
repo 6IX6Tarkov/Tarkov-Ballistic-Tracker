@@ -39,6 +39,7 @@ def calculate_build_stats(weapon, selected_parts):
     ergo_delta = sum(_part_stat(p, "ergonomicsModifier", "ergonomics") or 0.0 for p in selected_parts)
     recoil_mod = sum(_part_stat(p, "recoilModifier", "recoilModifier") or 0.0 for p in selected_parts)
     accuracy_mod = sum(_part_stat(p, "accuracyModifier", "accuracyModifier") or 0.0 for p in selected_parts)
+    # Tarkov weapon/part velocity stats are percentage modifiers, not m/s.
     weapon_velocity_mod = _part_stat(weapon, "velocity", "velocity") or 0.0
     attachment_velocity_mod = sum(
         _part_stat(part, "velocity", "velocity") or 0.0
