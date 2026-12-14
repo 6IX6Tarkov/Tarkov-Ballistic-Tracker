@@ -1,0 +1,45 @@
+import unittest
+from ballistics.layered_armor import calculate_layered_armor_interaction
+
+
+class LayeredArmorTests(unittest.TestCase):
+    def setUp(self):
+        self.layer = {"armor_class": 4, "durability_pct": 100,
+                      "material": "ceramic", "armor_damage_pct": 50}
+
+    def test_single_layer_matches_single_layer_probability(self):
+        result = calculate_layered_armor_interaction(40, 50, [self.layer])
+        self.assertAlmostEqual(result.total_penetration_chance_pct,
+                               result.layer_penetration_chances_pct[0])
+
+    def test_second_layer_cannot_increase_full_penetration_chance(self):
+        second = {"armor_class": 5, "durability_pct": 100, "material": "aramid"}
+        one = calculate_layered_armor_interaction(35, 50, [self.layer])
+        two = calculate_layered_armor_interaction(35, 50, [self.layer, second])
+        self.assertLessEqual(two.total_penetration_chance_pct,
+                             one.total_penetration_chance_pct)
+
+    def test_uncovered_zone_is_unarmored(self):
+        result = calculate_layered_armor_interaction(
+            20, 50, [self.layer], coverage_pct=0)
+        self.assertEqual(result.total_penetration_chance_pct, 100)
+        self.assertEqual(result.expected_health_damage, 50)
+
+    def test_partial_coverage_blends_armored_and_unarmored_outcomes(self):
+        armored = calculate_layered_armor_interaction(20, 50, [self.layer], 100)
+        partial = calculate_layered_armor_interaction(20, 50, [self.layer], 50)
+        self.assertAlmostEqual(partial.expected_health_damage,
+                               (armored.expected_health_damage + 50) / 2)
+
+    def test_blunt_damage_is_configurable(self):
+        no_blunt = calculate_layered_armor_interaction(0, 50, [self.layer], 100, 0)
+        blunt = calculate_layered_armor_interaction(0, 50, [self.layer], 100, 20)
+        self.assertGreater(blunt.expected_blunt_damage, no_blunt.expected_blunt_damage)
+
+    def test_invalid_coverage_rejected(self):
+        with self.assertRaises(ValueError):
+            calculate_layered_armor_interaction(30, 50, [self.layer], 120)
+
+
+if __name__ == "__main__":
+    unittest.main()
