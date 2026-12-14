@@ -4,6 +4,18 @@ import math
 
 GRAVITY=9.80665
 
+def apply_velocity_modifiers(base_velocity_mps, *modifiers_pct):
+    """Apply additive in-game muzzle-velocity percentage modifiers to ammo velocity."""
+    values=(base_velocity_mps,)+tuple(modifiers_pct)
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("Velocity and modifiers must be finite numbers.")
+    if base_velocity_mps<=0:
+        raise ValueError("Base muzzle velocity must be greater than zero.")
+    total_modifier=sum(modifiers_pct)
+    if total_modifier<=-100:
+        raise ValueError("Combined muzzle-velocity modifier must be greater than -100%.")
+    return base_velocity_mps*(1+total_modifier/100)
+
 @dataclass(frozen=True)
 class Shot:
     muzzle_velocity_mps: float
