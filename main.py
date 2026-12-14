@@ -364,8 +364,12 @@ class Window(QMainWindow):
             self.drag_velocity_exponent=2.0
         if hasattr(self,"drag_cal_status"):
             if valid:
-                status=f"Saved calibration • drag scale {scale:.4f}"
-                tooltip=f"Fit is active for the current ballistic coefficient. Drag velocity exponent: {self.drag_velocity_exponent:.4f}."
+                status=f"Saved fit • scale {scale:.4f} • shape {self.drag_velocity_exponent:.3f}"
+                rmse=record.get("rmse_mps")
+                tooltip=f"Fit is active for the current ballistic coefficient. " + (
+                    f"Stored RMSE: {float(rmse):.2f} m/s." if rmse is not None else
+                    "Residual statistics were not stored for this fit."
+                )
             elif record is not None:
                 status="Saved drag fit is stale • recalibrate for this BC"
                 tooltip="This fit predates calibration metadata or was measured with a different ballistic coefficient. Default scale 1.000 is active."
@@ -817,6 +821,8 @@ class Window(QMainWindow):
                 "ballistic_coefficient":self.bc.value(),
                 "drag_velocity_exponent":drag_exponent,
                 "measurement_count":len(measurements),
+                "rmse_mps":diagnostics["rmse_mps"],
+                "max_absolute_error_mps":diagnostics["max_absolute_error_mps"],
             }
             write_json_atomic(CALIBRATION_DB, self.drag_calibrations)
             self.drag_scale=scale
