@@ -45,6 +45,18 @@ def armor_items(items):
     return sorted(result, key=lambda entry: entry["name"].casefold())
 
 
+def effective_coverage_pct(profile, selected_zone, manual_coverage_pct):
+    """Return zero for a known body zone not protected by the selected armor."""
+    coverage = _number(manual_coverage_pct)
+    if coverage is None or not 0 <= coverage <= 100:
+        raise ValueError("Manual armor coverage must be between 0 and 100 percent.")
+    zones = (profile or {}).get("zones") or []
+    if selected_zone and zones:
+        if str(selected_zone).casefold() not in {str(zone).casefold() for zone in zones}:
+            return 0.0
+    return coverage
+
+
 def _number(value):
     try:
         return float(value) if value is not None else None
