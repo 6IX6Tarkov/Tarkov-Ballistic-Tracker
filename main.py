@@ -1,5 +1,5 @@
 """Single-page PySide6 desktop ballistic tracker."""
-import sys, os, shutil, math
+import sys, os, shutil, math, tempfile
 from pathlib import Path
 from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -17,15 +17,40 @@ from ballistics.armor_data import armor_items, effective_coverage_pct
 from ballistics.storage import read_json, write_json_atomic
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
-USER_DATA.mkdir(parents=True, exist_ok=True)
+
+
+def _prepare_user_data_directory():
+    preferred=Path(os.environ.get("APPDATA",str(Path.home())))/"TarkovBallisticTracker"
+    candidates=[preferred,Path.home()/"TarkovBallisticTracker",
+                Path(tempfile.gettempdir())/"TarkovBallisticTracker"]
+    attempted=set()
+    for candidate in candidates:
+        if candidate in attempted:
+            continue
+        attempted.add(candidate)
+        try:
+            candidate.mkdir(parents=True,exist_ok=True)
+            with tempfile.TemporaryFile(dir=candidate):
+                pass
+            return candidate
+        except OSError:
+            continue
+    raise OSError("No writable location is available for Tarkov Ballistic Tracker user data.")
+
+
+USER_DATA=_prepare_user_data_directory()
 DB=USER_DATA/"ammunition.json"
 PARTS_CACHE=USER_DATA/"weapon_parts.json"
 GEOMETRY_DB=USER_DATA/"weapon_geometry.json"
 CALIBRATION_DB=USER_DATA/"drag_calibration.json"
 TERMINAL_CALIBRATION_DB=USER_DATA/"terminal_calibration.json"
 if not DB.exists():
-    shutil.copy2(BUNDLE_ROOT/"data"/"ammunition.json", DB)
+    try:
+        shutil.copy2(BUNDLE_ROOT/"data"/"ammunition.json", DB)
+    except OSError:
+        # The app can still start with an empty local ammo list if the bundled
+        # seed file is missing or the selected user-data folder is read-only.
+        pass
 
 class Plot(QWidget):
     def __init__(self):
