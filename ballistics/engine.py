@@ -342,6 +342,9 @@ def calibrate_drag_curve_multi(muzzle_velocity_mps, ballistic_coefficient, measu
     The exponent changes drag's velocity dependence around a 900 m/s reference.
     It is an empirical correction, not a claimed BSG drag law.
     """
+    if (not math.isfinite(muzzle_velocity_mps) or muzzle_velocity_mps<=0
+            or not math.isfinite(ballistic_coefficient) or ballistic_coefficient<=0):
+        raise ValueError("Muzzle velocity and ballistic coefficient must be positive and finite.")
     try:
         samples=tuple((float(distance),float(velocity)) for distance,velocity in measurements)
     except (TypeError,ValueError):
@@ -402,9 +405,9 @@ def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient,
     """Fit one drag multiplier to multiple (distance_m, measured_velocity_mps) pairs.
 
     Uses least-squares velocity residuals and a bounded golden-section search
-    in log-scale space. At least two distinct downrange measurements are
-    required. This reduces single-range overfitting but cannot validate the
-    underlying drag-curve shape.
+    in log-scale space for a fixed speed-shape exponent. At least two distinct
+    downrange measurements are required; use calibrate_drag_curve_multi to fit
+    both scale and shape from three or more ranges.
     """
     if not math.isfinite(muzzle_velocity_mps) or not math.isfinite(ballistic_coefficient):
         raise ValueError("Muzzle velocity and ballistic coefficient must be finite.")
