@@ -15,6 +15,7 @@ USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTr
 USER_DATA.mkdir(parents=True, exist_ok=True)
 DB=USER_DATA/"ammunition.json"
 PARTS_CACHE=USER_DATA/"weapon_parts.json"
+GEOMETRY_DB=USER_DATA/"weapon_geometry.json"
 if not DB.exists():
     shutil.copy2(BUNDLE_ROOT/"data"/"ammunition.json", DB)
 
@@ -41,6 +42,11 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle("Tarkov Ballistic Tracker"); self.resize(1420,940)
         self.ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.rows=[]; self.parts=[]; self.attachment_selections={}
+        try:
+            self.weapon_geometry=json.loads(GEOMETRY_DB.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            self.weapon_geometry={}
+        self.active_weapon_geometry_id=None
         self.build(); self.refresh_ammo(); self.refresh_parts(show_message=False); self.calculate()
     def build(self):
         self.setStyleSheet("""
@@ -105,6 +111,9 @@ class Window(QMainWindow):
         self.ring_height.valueChanged.connect(self.update_height_over_bore)
         self.rail_bore.valueChanged.connect(self.update_height_over_bore)
         self.scope_tube.currentIndexChanged.connect(self.update_height_over_bore)
+        self.rail_bore.valueChanged.connect(self.save_active_weapon_geometry)
+        self.ring_height.valueChanged.connect(self.save_active_weapon_geometry)
+        self.scope_tube.currentIndexChanged.connect(self.save_active_weapon_geometry)
         self.update_height_over_bore()
         grid.addWidget(weapon,0,1)
         env=QGroupBox("RANGE & ENVIRONMENT"); f=QFormLayout(env)
@@ -193,6 +202,16 @@ class Window(QMainWindow):
         self.attachment_selections.clear()
         self.rebuild_attachment_slots()
         self.refresh_build_stats()
+
+    def save_active_weapon_geometry(self,*_):
+        if not self.active_weapon_geometry_id:
+            return
+        self.weapon_geometry[self.active_weapon_geometry_id] = {
+            "rail_to_bore_mm": self.rail_bore.value(),
+            "ring_height_mm": self.ring_height.value(),
+            "scope_tube_diameter_mm": self.scope_tube.currentData(),
+        }
+        GEOMETRY_DB.write_text(json.dumps(self.weapon_geometry, indent=2), encoding="utf-8")
 
     def refresh_build_stats(self):
         weapon=self.weapon_name.currentData()
