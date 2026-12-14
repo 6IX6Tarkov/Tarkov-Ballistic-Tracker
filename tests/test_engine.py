@@ -227,6 +227,10 @@ class EngineTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     apply_velocity_modifiers(*args)
 
+    def test_boolean_velocity_modifier_is_rejected(self):
+        with self.assertRaises(ValueError):
+            apply_velocity_modifiers(True,5)
+
     def test_invalid_velocity_modifier(self):
         with self.assertRaises(ValueError):
             apply_velocity_modifiers(900,-100)
