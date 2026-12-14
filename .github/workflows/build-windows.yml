@@ -50,6 +50,10 @@ jobs:
           python -m pip --version
           python -m PyInstaller --version
 
+      - name: Compile application and test modules
+        shell: pwsh
+        run: python -m compileall -q main.py ballistics tests
+
       - name: Run unit and desktop integration tests with branch coverage
         shell: pwsh
         run: |
