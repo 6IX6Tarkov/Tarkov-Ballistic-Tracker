@@ -140,6 +140,12 @@ class EngineTests(unittest.TestCase):
         fitted = calibrate_drag_scale(900, .35, 400, measured)
         self.assertAlmostEqual(fitted, 2.4, places=5)
 
+    def test_drag_calibration_allows_gravity_boosted_speed_above_muzzle(self):
+        measured=velocity_at_range(900,.35,300,.001)
+        self.assertGreater(measured,900)
+        fitted=calibrate_drag_scale(900,.35,300,measured)
+        self.assertAlmostEqual(fitted,.001,places=4)
+
     def test_velocity_at_range_interpolates_fractional_distance(self):
         near = velocity_at_range(900, .35, 100.1)
         far = velocity_at_range(900, .35, 100.9)
