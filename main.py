@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
-from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale, calibrate_drag_scale_multi, drag_fit_diagnostics, calibrate_terminal_falloff_exponents, velocity_at_range)
+from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale, calibrate_drag_scale_multi, drag_fit_diagnostics, calibrate_terminal_falloff_exponents, velocity_at_range, calibrate_drag_curve_multi)
 from ballistics.compatibility import (load_parts, weapon_items, attachment_slots, slot_items, item_id, item_conflicts, filter_conflicting_items)
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
@@ -63,7 +63,7 @@ class Window(QMainWindow):
             self.terminal_calibrations={}
         self.damage_falloff_exponent=.91
         self.penetration_falloff_exponent=.75
-        self.drag_scale=1.0; self.live_armor=[]
+        self.drag_scale=1.0; self.drag_velocity_exponent=2.0; self.live_armor=[]
         self.weapon_geometry=read_json(GEOMETRY_DB, {})
         if not isinstance(self.weapon_geometry, dict):
             self.weapon_geometry={}
@@ -157,7 +157,7 @@ class Window(QMainWindow):
         calibration_form.addRow("Multi-range measurements (distance m, velocity m/s)",self.calibration_points)
         calibration_form.addRow(calibrate_button)
         calibration_form.addRow("Active calibration",self.drag_cal_status)
-        calibration_note=QLabel("For a stronger fit, enter at least two controlled in-game measurements on separate lines as distance, velocity (for example: 100, 820). The app fits one drag scale by minimizing squared velocity error across all points. Leave this box empty to use the single-point controls. Calibration is saved per ammunition item; do not use guessed or third-party unverified measurements.")
+        calibration_note=QLabel("Enter controlled in-game measurements as distance, velocity pairs. Three or more distinct ranges fit both drag scale and a speed-dependent drag-shape exponent; two ranges fit scale only; an empty box uses the single-point fallback. Fits are saved per ammunition item and invalidated if its ballistic coefficient changes. Use verified measurements, not guessed values.")
         calibration_note.setWordWrap(True); calibration_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
         calibration_form.addRow(calibration_note)
         root.addWidget(calibration_box)
@@ -347,20 +347,25 @@ class Window(QMainWindow):
         if isinstance(record,dict):
             try:
                 candidate=float(record["scale"])
+                exponent=float(record["drag_velocity_exponent"])
                 valid=(
                     math.isfinite(candidate) and candidate>0
+                    and math.isfinite(exponent) and .5<=exponent<=4.0
                     and math.isclose(float(record["ballistic_coefficient"]),self.bc.value(),
                                      rel_tol=1e-6,abs_tol=1e-6)
                 )
                 if valid:
                     scale=candidate
+                    self.drag_velocity_exponent=exponent
             except (KeyError,TypeError,ValueError,OverflowError):
                 valid=False
         self.drag_scale=scale
+        if not valid:
+            self.drag_velocity_exponent=2.0
         if hasattr(self,"drag_cal_status"):
             if valid:
                 status=f"Saved calibration • drag scale {scale:.4f}"
-                tooltip="Fit is active for the current ballistic coefficient."
+                tooltip=f"Fit is active for the current ballistic coefficient. Drag velocity exponent: {self.drag_velocity_exponent:.4f}."
             elif record is not None:
                 status="Saved drag fit is stale • recalibrate for this BC"
                 tooltip="This fit predates calibration metadata or was measured with a different ballistic coefficient. Default scale 1.000 is active."
@@ -384,6 +389,7 @@ class Window(QMainWindow):
             try:
                 valid=(
                     math.isclose(float(fit["drag_scale"]),self.drag_scale,rel_tol=1e-5,abs_tol=1e-6)
+                    and math.isclose(float(fit["drag_velocity_exponent"]),self.drag_velocity_exponent,rel_tol=1e-5,abs_tol=1e-6)
                     and math.isclose(float(fit["base_damage"]),float(ammo["damage"]),rel_tol=1e-6,abs_tol=1e-6)
                     and math.isclose(float(fit["base_penetration"]),float(ammo["penetration"]),rel_tol=1e-6,abs_tol=1e-6)
                     and math.isclose(float(fit["ballistic_coefficient"]),self.bc.value(),rel_tol=1e-6,abs_tol=1e-6)
@@ -782,28 +788,46 @@ class Window(QMainWindow):
                         measurements.append((float(parts[0]),float(parts[1])))
                     except ValueError:
                         raise ValueError(f"Measurement line {line_number} contains a non-numeric value.")
-                scale=calibrate_drag_scale_multi(muzzle,self.bc.value(),measurements)
-                fit_label=f"{len(measurements)}-range fit"
+                if len(measurements)>=3:
+                    fit=calibrate_drag_curve_multi(muzzle,self.bc.value(),measurements)
+                    scale=fit["drag_scale"]
+                    drag_exponent=fit["drag_velocity_exponent"]
+                    fit_label=f"{len(measurements)}-range curve fit"
+                else:
+                    scale=calibrate_drag_scale_multi(
+                        muzzle,self.bc.value(),measurements,self.drag_velocity_exponent
+                    )
+                    drag_exponent=self.drag_velocity_exponent
+                    fit_label=f"{len(measurements)}-range scale fit"
             else:
                 measurements=[(self.calibration_distance.value(),self.calibration_velocity.value())]
-                scale=calibrate_drag_scale(muzzle,self.bc.value(),self.calibration_distance.value(),self.calibration_velocity.value())
-                fit_label="single-range fit"
-            diagnostics=drag_fit_diagnostics(muzzle,self.bc.value(),measurements,scale)
+                scale=calibrate_drag_scale(
+                    muzzle,self.bc.value(),self.calibration_distance.value(),
+                    self.calibration_velocity.value()
+                )
+                drag_exponent=2.0
+                fit_label="single-range scale fit"
+            diagnostics=drag_fit_diagnostics(
+                muzzle,self.bc.value(),measurements,scale,drag_exponent
+            )
             key=str(x.get("id") or x.get("name") or "")
             if not key: raise ValueError("Selected ammunition has no stable identifier.")
             self.drag_calibrations[key]={
                 "scale":scale,
                 "ballistic_coefficient":self.bc.value(),
+                "drag_velocity_exponent":drag_exponent,
                 "measurement_count":len(measurements),
             }
             write_json_atomic(CALIBRATION_DB, self.drag_calibrations)
             self.drag_scale=scale
+            self.drag_velocity_exponent=drag_exponent
             self.validate_active_drag_calibration()
             self.validate_active_terminal_calibration()
             self.drag_cal_status.setText(
                 f"Calibrated • {fit_label} • scale {scale:.4f} • "
                 f"RMSE {diagnostics['rmse_mps']:.2f} m/s • "
-                f"max error {diagnostics['max_absolute_error_mps']:.2f} m/s"
+                f"max error {diagnostics['max_absolute_error_mps']:.2f} m/s • "
+                f"shape exponent {drag_exponent:.3f}"
             )
             self.drag_cal_status.setToolTip(
                 "Residual = modeled minus measured velocity. " +
@@ -845,7 +869,10 @@ class Window(QMainWindow):
                     distance,damage,penetration=(float(value) for value in fields)
                 except ValueError:
                     raise ValueError(f"Measurement line {line_number} contains a non-numeric value.")
-                impact=velocity_at_range(muzzle,self.bc.value(),distance,self.drag_scale)
+                impact=velocity_at_range(
+                    muzzle,self.bc.value(),distance,self.drag_scale,
+                    self.drag_velocity_exponent
+                )
                 measurements.append((impact,damage,penetration))
             fit=calibrate_terminal_falloff_exponents(
                 float(base_damage),float(base_penetration),muzzle,measurements
@@ -855,6 +882,7 @@ class Window(QMainWindow):
                 "penetration_exponent":fit["penetration_exponent"],
                 "sample_count":fit["sample_count"],
                 "drag_scale":self.drag_scale,
+                "drag_velocity_exponent":self.drag_velocity_exponent,
                 "base_damage":float(base_damage),
                 "base_penetration":float(base_penetration),
                 "ballistic_coefficient":self.bc.value(),
@@ -889,7 +917,7 @@ class Window(QMainWindow):
                 int(self.step.currentText()),self.maximum.value(),self.wind.value(),
                 self.wind_angle.value(),x.get('bullet_mass_g'),x.get('damage'),
                 x.get('penetration'),self.drag_scale,self.damage_falloff_exponent,
-                self.penetration_falloff_exponent
+                self.penetration_falloff_exponent,self.drag_velocity_exponent
             )
             self.rows=calculate_dope(shot); self.plot.rows=self.rows; self.plot.update(); self.fill_table()
             if x.get("penetration") is not None and x.get("damage") is not None:
