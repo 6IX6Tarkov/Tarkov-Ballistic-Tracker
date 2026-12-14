@@ -387,6 +387,7 @@ class Window(QMainWindow):
         if x.get("fragmentation_chance") is not None: extra.append(f'Frag {float(x["fragmentation_chance"])*100:.1f}%')
         if x.get("ricochet_chance") is not None: extra.append(f'Ricochet {float(x["ricochet_chance"])*100:.1f}%')
         if x.get("penetration_deviation") is not None: extra.append(f'Pen deviation {x["penetration_deviation"]}')
+        if x.get("penetration_chance") is not None: extra.append(f'Source pen chance {x["penetration_chance"]*100:.1f}%')
         if x.get("accuracy_modifier") is not None: extra.append(f'Acc {x["accuracy_modifier"]*100:+.1f}%')
         if x.get("recoil_modifier") is not None: extra.append(f'Recoil {x["recoil_modifier"]*100:+.1f}%')
         if x.get("bullet_mass_g") is not None: extra.append(f'{x["bullet_mass_g"]:.2f} g')
