@@ -10,7 +10,7 @@ from ballistics.compatibility import load_parts, weapon_items, attachment_slots,
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
-from ballistics.layered_armor import calculate_layered_armor_interaction
+from ballistics.layered_armor import calculate_layered_armor_interaction, simulate_repeated_hits
 from ballistics.armor_data import armor_items, effective_coverage_pct
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -162,6 +162,7 @@ class Window(QMainWindow):
         for level in range(1,7): self.armor_class.addItem(f"Class {level}",level)
         self.armor_class.setCurrentIndex(3)
         self.armor_durability=QDoubleSpinBox(); self.armor_durability.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_durability.setRange(0,100); self.armor_durability.setSuffix(" %"); self.armor_durability.setValue(100)
+        self.armor_max_durability=QDoubleSpinBox(); self.armor_max_durability.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_max_durability.setRange(1,1000); self.armor_max_durability.setValue(100); self.armor_max_durability.setSuffix(" pts")
         self.armor_damage_pct=QDoubleSpinBox(); self.armor_damage_pct.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_damage_pct.setRange(0,200); self.armor_damage_pct.setSuffix(" %"); self.armor_damage_pct.setValue(100)
         self.armor_material=QComboBox()
         for material in ["Aramid","UHMWPE","Combined","Titan","Aluminium","Armor steel","Ceramic","Glass"]: self.armor_material.addItem(material,material)
@@ -177,6 +178,10 @@ class Window(QMainWindow):
             return cls,dur,mat
         self.armor_layer2_class,self.armor_layer2_durability,self.armor_layer2_material=make_layer_controls()
         self.armor_layer3_class,self.armor_layer3_durability,self.armor_layer3_material=make_layer_controls()
+        self.armor_layer2_max_durability=QDoubleSpinBox(); self.armor_layer2_max_durability.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_layer2_max_durability.setRange(1,1000); self.armor_layer2_max_durability.setValue(100); self.armor_layer2_max_durability.setSuffix(" pts")
+        self.armor_layer3_max_durability=QDoubleSpinBox(); self.armor_layer3_max_durability.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_layer3_max_durability.setRange(1,1000); self.armor_layer3_max_durability.setValue(100); self.armor_layer3_max_durability.setSuffix(" pts")
+        self.armor_repeat_shots=QSpinBox(); self.armor_repeat_shots.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_repeat_shots.setRange(1,100); self.armor_repeat_shots.setValue(5); self.armor_repeat_shots.setSuffix(" hits")
+        self.armor_wear_result=QLabel("Enter verified maximum durability to estimate successive hits.")
         self.armor_coverage=QDoubleSpinBox(); self.armor_coverage.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_coverage.setRange(0,100); self.armor_coverage.setSuffix(" %"); self.armor_coverage.setValue(100)
         self.armor_blunt=QDoubleSpinBox(); self.armor_blunt.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_blunt.setRange(0,100); self.armor_blunt.setSuffix(" %"); self.armor_blunt.setValue(0)
         self.armor_pen_result=QLabel("Calculate a shot to estimate penetration.")
@@ -184,15 +189,17 @@ class Window(QMainWindow):
         self.armor_durability_result=QLabel("—")
         self.armor_blunt_result=QLabel("—")
         for label,widget in [
-            ("Layer 1 class",self.armor_class),("Layer 1 durability",self.armor_durability),
+            ("Layer 1 class",self.armor_class),("Layer 1 durability remaining",self.armor_durability),
+            ("Layer 1 maximum durability",self.armor_max_durability),
             ("Layer 1 material",self.armor_material),("Ammo armor damage % (live when available)",self.armor_damage_pct),
             ("Layer 2",self.armor_layer2_enabled),("Layer 2 class",self.armor_layer2_class),
-            ("Layer 2 durability",self.armor_layer2_durability),("Layer 2 material",self.armor_layer2_material),
+            ("Layer 2 durability remaining",self.armor_layer2_durability),("Layer 2 maximum durability",self.armor_layer2_max_durability),("Layer 2 material",self.armor_layer2_material),
             ("Layer 3",self.armor_layer3_enabled),("Layer 3 class",self.armor_layer3_class),
-            ("Layer 3 durability",self.armor_layer3_durability),("Layer 3 material",self.armor_layer3_material),
+            ("Layer 3 durability remaining",self.armor_layer3_durability),("Layer 3 maximum durability",self.armor_layer3_max_durability),("Layer 3 material",self.armor_layer3_material),
             ("Armor coverage at impact zone",self.armor_coverage),("Blunt damage if blocked (manual)",self.armor_blunt),
             ("All-layer penetration chance",self.armor_pen_result),("Expected health damage",self.armor_damage_result),
-            ("Expected blunt damage",self.armor_blunt_result),("Expected durability loss / hit",self.armor_durability_result)]:
+            ("Expected blunt damage",self.armor_blunt_result),("Expected durability loss / hit",self.armor_durability_result),
+            ("Consecutive hit estimate",self.armor_repeat_shots),("Armor wear progression",self.armor_wear_result)]:
             armor_form.addRow(label,widget)
         armor_note=QLabel("Layered reference estimate. Penetration-power deviation is shown as lower/upper bounds; the distribution inside the range is unknown, so no guessed probability is applied. Coverage and blunt damage are manual assumptions. Does not model BSG's actual penetration loss through layers, armor hitboxes, plate zones, armor class transitions, or fragmentation/ricochet.")
         armor_note.setWordWrap(True); armor_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
@@ -301,6 +308,7 @@ class Window(QMainWindow):
             if index>=0:self.armor_material.setCurrentIndex(index)
         if profile.get("durability") is not None:
             self.armor_durability.setValue(100.0)
+            self.armor_max_durability.setValue(max(1.0,float(profile["durability"])))
         self.armor_blunt.setValue(
             max(0,min(100,profile["blunt_throughput_pct"]))
             if profile.get("blunt_throughput_pct") is not None else 0
@@ -579,18 +587,21 @@ class Window(QMainWindow):
                     "armor_class":self.armor_class.currentData(),
                     "durability_pct":self.armor_durability.value(),
                     "material":self.armor_material.currentData(),
-                    "armor_damage_pct":self.armor_damage_pct.value()
+                    "armor_damage_pct":self.armor_damage_pct.value(),
+                    "max_durability":self.armor_max_durability.value()
                 }]
                 if self.armor_layer2_enabled.isChecked():
                     layers.append({"armor_class":self.armor_layer2_class.currentData(),
                         "durability_pct":self.armor_layer2_durability.value(),
                         "material":self.armor_layer2_material.currentData(),
-                        "armor_damage_pct":self.armor_damage_pct.value()})
+                        "armor_damage_pct":self.armor_damage_pct.value(),
+                        "max_durability":self.armor_layer2_max_durability.value()})
                 if self.armor_layer3_enabled.isChecked():
                     layers.append({"armor_class":self.armor_layer3_class.currentData(),
                         "durability_pct":self.armor_layer3_durability.value(),
                         "material":self.armor_layer3_material.currentData(),
-                        "armor_damage_pct":self.armor_damage_pct.value()})
+                        "armor_damage_pct":self.armor_damage_pct.value(),
+                        "max_durability":self.armor_layer3_max_durability.value()})
                 armor=calculate_layered_armor_interaction(
                     terminal.penetration_at_range if terminal.penetration_at_range is not None else x["penetration"],
                     terminal.damage_at_range if terminal.damage_at_range is not None else x["damage"],
@@ -609,11 +620,27 @@ class Window(QMainWindow):
                 self.armor_durability_result.setText(
                     " / ".join(f"L{i+1}: {v:.1f}" for i,v in enumerate(armor.expected_durability_loss))
                 )
+                wear=simulate_repeated_hits(
+                    terminal.penetration_at_range if terminal.penetration_at_range is not None else x["penetration"],
+                    terminal.damage_at_range if terminal.damage_at_range is not None else x["damage"],
+                    layers, self.armor_repeat_shots.value(),
+                    self.effective_armor_coverage(), self.armor_blunt.value(),
+                    x.get("penetration_deviation") or 0
+                )
+                first,last=wear[0],wear[-1]
+                remaining=" / ".join(
+                    f"L{i+1} {pct:.1f}%" for i,pct in enumerate(last.layer_durability_pct)
+                )
+                self.armor_wear_result.setText(
+                    f"After {last.shot_number} hits: {last.penetration_chance_pct:.1f}% "
+                    f"all-layer penetration (starts {first.penetration_chance_pct:.1f}%) • {remaining}"
+                )
             else:
                 self.armor_pen_result.setText("Unavailable — ammo penetration data missing")
                 self.armor_damage_result.setText("Unavailable — ammo damage data missing")
                 self.armor_blunt_result.setText("Unavailable — ammo stats missing")
                 self.armor_durability_result.setText("Unavailable — ammo stats missing")
+                self.armor_wear_result.setText("Unavailable — ammo stats missing")
             end=self.rows[-1]
             for lab,val in zip(self.metrics,[f"{self.zero.value()} m",f"{final_velocity:.1f} m/s",f"{end.drop_cm:+.1f} cm",f"{end.wind_drift_cm:+.1f} cm"]):lab.setText(val)
             self.status.setText(f"CALCULATED • {len(self.rows)} POINTS")
