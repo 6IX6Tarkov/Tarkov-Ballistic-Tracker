@@ -48,7 +48,7 @@ def penetration_chance_pct(penetration, armor_class, durability_pct):
     threshold = penetration_threshold(armor_class, durability_pct)
     if penetration >= threshold:
         denominator = .9 * threshold - penetration
-        if denominator <= 0:
+        if abs(denominator) < 1e-12:
             return 100.0
         return min(100.0, max(0.0, 100 + penetration / denominator))
     if penetration > threshold - 15:
