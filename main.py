@@ -323,7 +323,7 @@ class Window(QMainWindow):
                     math.isclose(float(terminal_fit["drag_scale"]),self.drag_scale,rel_tol=1e-5,abs_tol=1e-6)
                     and math.isclose(float(terminal_fit["base_damage"]),float(x["damage"]),rel_tol=1e-6,abs_tol=1e-6)
                     and math.isclose(float(terminal_fit["base_penetration"]),float(x["penetration"]),rel_tol=1e-6,abs_tol=1e-6)
-                    and math.isclose(float(terminal_fit["ballistic_coefficient"]),self.bc.value(),rel_tol=1e-6,abs_tol=1e-6)
+                    and math.isclose(float(terminal_fit["ballistic_coefficient"]),float(x.get("bc") or .35),rel_tol=1e-6,abs_tol=1e-6)
                 )
             except (KeyError,TypeError,ValueError,OverflowError):
                 fit_valid=False
