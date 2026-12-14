@@ -56,7 +56,7 @@ User ammunition, per-weapon HOB measurements, and per-ammunition drag and termin
 See [`docs/ENGINEERING_COVERAGE.md`](docs/ENGINEERING_COVERAGE.md) for the subsystem traceability matrix, implemented boundaries and evidence still required before calling the tracker complete.
 
 ## Tests
-Run `py -m unittest discover -s tests -v`. Ammunition normalization and non-finite input handling, weapon build aggregation, attachment compatibility, HOB geometry, trajectory, single-layer penetration, penetration-deviation bounds, multi-layer armor/coverage, expected-value and seeded Monte Carlo repeated-hit simulation, calibration metadata validity, known body-hitbox threshold checks, ammunition event estimates, strict local JSON storage, and a headless desktop UI smoke test have dedicated tests. CI reports branch coverage for the ballistic modules.
+Run `py -m unittest discover -s tests -v`. Ammunition normalization and non-finite input handling, weapon build aggregation, attachment compatibility, HOB geometry, trajectory, single-layer penetration, penetration-deviation bounds, multi-layer armor/coverage, expected-value and seeded Monte Carlo repeated-hit simulation, calibration metadata validity, known body-hitbox threshold checks, ammunition event estimates, strict local JSON storage, and headless desktop UI success/offline-startup smoke tests have dedicated tests. CI reports branch coverage for the ballistic modules.
 
 
 ### Calibrated sequential armor penetration
