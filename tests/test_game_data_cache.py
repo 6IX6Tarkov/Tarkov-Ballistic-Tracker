@@ -27,6 +27,15 @@ class GameDataCacheTests(unittest.TestCase):
             self.assertFalse(items[0]["_cache_stale"])
             self.assertEqual(items[0]["_cache_fetched_at"], stamp)
 
+    def test_cache_from_other_game_mode_is_never_reused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"items.json"
+            stamp=datetime.now(timezone.utc).isoformat()
+            self.write_cache(path,stamp)
+            with patch("ballistics.compatibility._request_json",side_effect=OSError("offline")):
+                with self.assertRaisesRegex(RuntimeError,"Game data download failed"):
+                    load_parts(path,game_mode="PVE")
+
     def test_stale_cache_refreshes_from_api(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "items.json"
