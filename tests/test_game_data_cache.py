@@ -53,6 +53,19 @@ class GameDataCacheTests(unittest.TestCase):
             self.assertTrue(items[0]["_cache_stale"])
             self.assertEqual(items[0]["_cache_fetched_at"], old_stamp)
 
+    def test_fresh_api_data_is_used_when_cache_write_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"items.json"
+            api_items=[{"id":"fresh-rifle","name":"Fresh Rifle","types":["gun"]}]
+            def request(url):
+                return api_items if url.endswith("/items") else {}
+            with patch("ballistics.compatibility._request_json",side_effect=request), \\
+                 patch("ballistics.compatibility._write_cache",side_effect=OSError("read-only")):
+                items=load_parts(path,refresh=True)
+            self.assertEqual(items[0]["id"],"fresh-rifle")
+            self.assertFalse(items[0]["_cache_stale"])
+            self.assertIn("read-only",items[0]["_cache_warning"])
+
     def test_malformed_cached_items_are_not_used_as_fresh_data(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "items.json"
