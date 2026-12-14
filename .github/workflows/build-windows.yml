@@ -1,0 +1,86 @@
+name: Build Windows desktop app
+
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    # Use GitHub's maintained Windows hosted-runner alias. The previous
+    # successful package build used windows-latest; keep the known-good label
+    # while collecting diagnostics for failures that occur before job steps.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Upgrade pip
+        shell: pwsh
+        run: python -m pip install --upgrade pip
+
+      - name: Install application and build dependencies
+        shell: pwsh
+        run: python -m pip install -r requirements.txt
+
+      - name: Install test coverage reporter
+        shell: pwsh
+        run: python -m pip install "coverage>=7.6,<8"
+
+      - name: Report build tool versions
+        shell: pwsh
+        run: |
+          python --version
+          python -m pip --version
+          python -m PyInstaller --version
+
+      - name: Compile application and test modules
+        shell: pwsh
+        run: python -m compileall -q main.py ballistics tests
+
+      - name: Run unit and desktop integration tests with branch coverage
+        shell: pwsh
+        run: |
+          python -m coverage run --branch --source=ballistics,main -m unittest discover -s tests -v
+          python -m coverage report -m
+          python -m coverage xml -o coverage.xml
+
+      - name: Upload test coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: TarkovBallisticTracker-Coverage
+          path: coverage.xml
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build windowed Windows application
+        shell: pwsh
+        run: python -m PyInstaller --noconfirm --clean --windowed --onedir --name TarkovBallisticTracker --add-data "data;data" main.py
+
+      - name: Package application
+        shell: pwsh
+        run: Compress-Archive -Path dist/TarkovBallisticTracker -DestinationPath TarkovBallisticTracker-Windows.zip -Force
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: TarkovBallisticTracker-Windows
+          path: TarkovBallisticTracker-Windows.zip
+          if-no-files-found: error
+          retention-days: 14
