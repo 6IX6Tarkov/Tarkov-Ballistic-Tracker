@@ -51,6 +51,10 @@ CSV export and setup save/load controls are intentionally omitted.
 ## Local data safety
 User ammunition, per-weapon HOB measurements, and per-ammunition drag and terminal-stat calibrations are normally stored under `%APPDATA%\TarkovBallisticTracker`; startup checks write access and falls back to the user home or temporary directory if needed. Writes use a temporary file followed by an atomic replace so an interrupted save is less likely to corrupt the previous settings. Missing or malformed local JSON files fall back to safe defaults rather than preventing the application from opening.
 
+## Engineering coverage
+
+See [`docs/ENGINEERING_COVERAGE.md`](docs/ENGINEERING_COVERAGE.md) for the subsystem traceability matrix, implemented boundaries and evidence still required before calling the tracker complete.
+
 ## Tests
 Run `py -m unittest discover -s tests -v`. Ammunition normalization and non-finite input handling, weapon build aggregation, attachment compatibility, HOB geometry, trajectory, single-layer penetration, penetration-deviation bounds, multi-layer armor/coverage, expected-value and seeded Monte Carlo repeated-hit simulation, calibration metadata validity, known body-hitbox threshold checks, ammunition event estimates, strict local JSON storage, and a headless desktop UI smoke test have dedicated tests. CI reports branch coverage for the ballistic modules.
 
