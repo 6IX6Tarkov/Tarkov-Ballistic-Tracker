@@ -395,7 +395,7 @@ class Window(QMainWindow):
             f'• Pen {x.get("penetration") if x.get("penetration") is not None else "unknown"} '
             f'• {bc_note} • {" / ".join(extra)} • {x.get("source","")}'
         )
-        self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED • MANUAL BASE VELOCITY ACCEPTED")
+        self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
         self.validate_active_drag_calibration()
         self.update_effective_velocity()
     def validate_active_drag_calibration(self,*_):
@@ -845,6 +845,8 @@ class Window(QMainWindow):
     def update_effective_velocity(self,*_):
         if self.vel.value() <= 0:
             self.final_velocity.setText("VELOCITY REQUIRED")
+            if hasattr(self,"status") and self.round.currentData():
+                self.status.setText("VELOCITY REQUIRED")
             if hasattr(self,"terminal_cal_status"):
                 self.validate_active_terminal_calibration()
             return
@@ -854,6 +856,9 @@ class Window(QMainWindow):
                 self.weapon_mod.value(), getattr(self,"attachment_velocity_mod",0.0)
             )
             self.final_velocity.setText(f"{final:.1f} m/s")
+            ammo=self.round.currentData() if hasattr(self,"round") else None
+            if ammo and not ammo.get("velocity_mps") and hasattr(self,"status"):
+                self.status.setText("MANUAL BASE VELOCITY • VERIFY INPUT")
             if hasattr(self,"terminal_cal_status"):
                 self.validate_active_terminal_calibration()
         except ValueError:
