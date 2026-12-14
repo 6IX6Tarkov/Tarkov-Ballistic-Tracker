@@ -7,14 +7,18 @@ import tempfile
 from pathlib import Path
 
 
+def _reject_nonstandard_constant(value):
+    raise ValueError(f"Non-standard JSON numeric constant: {value}")
+
+
 def read_json(path, default=None):
-    """Read JSON or return a safe default when the file is missing/corrupt."""
+    """Read strict JSON or return a safe default when the file is missing/corrupt."""
     if default is None:
         default = {}
     try:
         with Path(path).open("r", encoding="utf-8") as handle:
-            return json.load(handle)
-    except (OSError, UnicodeError, json.JSONDecodeError):
+            return json.load(handle, parse_constant=_reject_nonstandard_constant)
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
         return default
 
 
