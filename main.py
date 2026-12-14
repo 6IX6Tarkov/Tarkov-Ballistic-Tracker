@@ -303,9 +303,38 @@ class Window(QMainWindow):
         x=self.round.currentData()
         if not x:return
         calibration_key=str(x.get("id") or x.get("name") or "")
-        self.drag_scale=float(self.drag_calibrations.get(calibration_key,1.0))
+        try:
+            self.drag_scale=float(self.drag_calibrations.get(calibration_key,1.0))
+            if not math.isfinite(self.drag_scale) or self.drag_scale <= 0:
+                self.drag_scale=1.0
+        except (TypeError,ValueError,OverflowError):
+            self.drag_scale=1.0
         if hasattr(self,"drag_cal_status"):
             self.drag_cal_status.setText(f"Saved calibration • drag scale {self.drag_scale:.4f}" if calibration_key in self.drag_calibrations else "Default drag curve • scale 1.000")
+            self.drag_cal_status.setToolTip("")
+        terminal_fit=self.terminal_calibrations.get(calibration_key,{})
+        if not isinstance(terminal_fit,dict):
+            terminal_fit={}
+        for field,default in (("damage_exponent",.91),("penetration_exponent",.75)):
+            try:
+                value=float(terminal_fit.get(field,default))
+                if not math.isfinite(value) or value < 0:
+                    value=default
+            except (TypeError,ValueError,OverflowError):
+                value=default
+            if field=="damage_exponent":
+                self.damage_falloff_exponent=value
+            else:
+                self.penetration_falloff_exponent=value
+        if hasattr(self,"terminal_cal_status"):
+            saved=calibration_key in self.terminal_calibrations
+            self.terminal_cal_status.setText(
+                f"Saved fit • damage {self.damage_falloff_exponent:.4f} • "
+                f"penetration {self.penetration_falloff_exponent:.4f}"
+                if saved else
+                "Default falloff exponents • damage 0.91 • penetration 0.75"
+            )
+            self.terminal_cal_status.setToolTip("")
         if x.get("velocity_mps") is not None:
             self.vel.setValue(float(x["velocity_mps"]))
         if x.get("bc") is not None:
@@ -715,6 +744,58 @@ class Window(QMainWindow):
             self.calculate()
         except (ValueError,OSError) as e:
             QMessageBox.warning(self,"Drag calibration unavailable",str(e))
+    def calibrate_terminal_falloff(self):
+        try:
+            ammo=self.round.currentData()
+            if not ammo:
+                raise ValueError("Select ammunition before calibrating terminal falloff.")
+            base_damage=ammo.get("damage")
+            base_penetration=ammo.get("penetration")
+            if base_damage is None or base_penetration is None:
+                raise ValueError("The selected round needs verified base damage and penetration values.")
+            key=str(ammo.get("id") or ammo.get("name") or "")
+            if not key:
+                raise ValueError("Selected ammunition has no stable identifier.")
+            muzzle=apply_velocity_modifiers(
+                self.vel.value(), self.barrel_mod.value(), self.muzzle_mod.value(),
+                self.weapon_mod.value(), getattr(self,"attachment_velocity_mod",0.0)
+            )
+            measurements=[]
+            for line_number,line in enumerate(self.terminal_calibration_points.toPlainText().strip().splitlines(),1):
+                fields=line.replace(",", " ").split()
+                if len(fields)!=3:
+                    raise ValueError(
+                        f"Measurement line {line_number} must contain: distance, damage, penetration"
+                    )
+                try:
+                    distance,damage,penetration=(float(value) for value in fields)
+                except ValueError:
+                    raise ValueError(f"Measurement line {line_number} contains a non-numeric value.")
+                impact=velocity_at_range(muzzle,self.bc.value(),distance,self.drag_scale)
+                measurements.append((impact,damage,penetration))
+            fit=calibrate_terminal_falloff_exponents(
+                float(base_damage),float(base_penetration),muzzle,measurements
+            )
+            self.terminal_calibrations[key]={
+                "damage_exponent":fit["damage_exponent"],
+                "penetration_exponent":fit["penetration_exponent"],
+                "sample_count":fit["sample_count"],
+            }
+            write_json_atomic(TERMINAL_CALIBRATION_DB,self.terminal_calibrations)
+            self.damage_falloff_exponent=fit["damage_exponent"]
+            self.penetration_falloff_exponent=fit["penetration_exponent"]
+            self.terminal_cal_status.setText(
+                f"Calibrated • {fit['sample_count']} ranges • "
+                f"damage exponent {fit['damage_exponent']:.4f} • "
+                f"penetration exponent {fit['penetration_exponent']:.4f}"
+            )
+            self.terminal_cal_status.setToolTip(
+                f"Log-space RMSE • damage {fit['damage_log_rmse']:.5f} • "
+                f"penetration {fit['penetration_log_rmse']:.5f}"
+            )
+            self.calculate()
+        except (ValueError,OSError) as exc:
+            QMessageBox.warning(self,"Terminal calibration unavailable",str(exc))
     def calculate(self):
         try:
             x=self.round.currentData()
@@ -723,7 +804,13 @@ class Window(QMainWindow):
                 self.vel.value(), self.barrel_mod.value(), self.muzzle_mod.value(),
                 self.weapon_mod.value(), getattr(self,"attachment_velocity_mod",0.0)
             )
-            shot=Shot(final_velocity,self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value(),x.get('bullet_mass_g'),x.get('damage'),x.get('penetration'),self.drag_scale)
+            shot=Shot(
+                final_velocity,self.bc.value(),self.zero.value(),self.hob.value(),
+                int(self.step.currentText()),self.maximum.value(),self.wind.value(),
+                self.wind_angle.value(),x.get('bullet_mass_g'),x.get('damage'),
+                x.get('penetration'),self.drag_scale,self.damage_falloff_exponent,
+                self.penetration_falloff_exponent
+            )
             self.rows=calculate_dope(shot); self.plot.rows=self.rows; self.plot.update(); self.fill_table()
             if x.get("penetration") is not None and x.get("damage") is not None:
                 terminal=self.rows[-1]
