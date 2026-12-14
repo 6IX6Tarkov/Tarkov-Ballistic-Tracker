@@ -1,11 +1,70 @@
 {
-  "note": "Starter sample data only. Verify values against the current game build before relying on them.",
+  "note": "Starter sample values only. Verify every value against the current Escape from Tarkov build before relying on it.",
   "ammunition": [
-    {"name":"5.45x39mm PS","caliber":"5.45x39mm","velocity_mps":890,"damage":ру,"penetration":ру,"bc":0.30},
-    {"name":"5.45x39mm BT","caliber":"5.45x39mm","velocity_mps":880,"damage":48,"penetration":40,"bc":0.31},
-    {"name":"5.56x45mm M855A1","caliber":"5.56x45mm","velocity_mps":945,"damage":49,"penetration":44,"bc":0.34},
-    {"name":"7.62x39mm PS","caliber":"7.62x39mm","velocity_mps":700,"damage":57,"penetration":35,"bc":0.30},
-    {"name":"7.62x51mm M80","caliber":"7.62x51mm","velocity_mps":833,"damage":80,"penetration":41,"bc":0.40},
-    {"name":"7.62x54mm R LPS","caliber":"7.62x54mm R","velocity_mps": rus,"damage":81,"penetration":42,"bc":0.42}
+    {
+      "name": "5.45x39mm PS",
+      "caliber": "5.45x39mm",
+      "velocity_mps": 890,
+      "damage": 50,
+      "penetration": 25,
+      "bc": 0.3
+    },
+    {
+      "name": "5.45x39mm BT",
+      "caliber": "5.45x39mm",
+      "velocity_mps": 880,
+      "damage": 48,
+      "penetration": 40,
+      "bc": 0.31
+    },
+    {
+      "name": "5.56x45mm M855A1",
+      "caliber": "5.56x45mm",
+      "velocity_mps": 945,
+      "damage": 49,
+      "penetration": 44,
+      "bc": 0.34
+    },
+    {
+      "name": "7.62x39mm PS",
+      "caliber": "7.62x39mm",
+      "velocity_mps": 700,
+      "damage": 57,
+      "penetration": 35,
+      "bc": 0.3
+    },
+    {
+      "name": "7.62x51mm M80",
+      "caliber": "7.62x51mm",
+      "velocity_mps": 833,
+      "damage": 80,
+      "penetration": 41,
+      "bc": 0.4
+    },
+    {
+      "name": "7.62x54mm R LPS",
+      "caliber": "7.62x54mm R",
+      "velocity_mps": 800,
+      "damage": 81,
+      "penetration": 42,
+      "bc": 0.42
+    }
+  ],
+  "weapons": [
+    "AK-74N",
+    "M4A1",
+    "HK 416A5",
+    "AK-103",
+    "MDR 7.62x51",
+    "SR-25",
+    "SV-98"
+  ],
+  "optics": [
+    "Default 1x",
+    "PK-06",
+    "EOTech EXPS3",
+    "Vudu 1-6x",
+    "Razor HD Gen 2 1-6x",
+    "Schmidt & Bender PM II 5-25x"
   ]
 }
