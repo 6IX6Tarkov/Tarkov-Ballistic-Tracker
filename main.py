@@ -561,7 +561,7 @@ class Window(QMainWindow):
         muzzle_note = "   •   ".join(muzzle_lines) if muzzle_lines else "No muzzle device selected."
         self.build_stats_note.setText(
             f"{stats['selected_parts']} installed part(s). Combined attachment recoil modifier: "
-            f"{stats['recoil_modifier'] * 100:+.1f}%. Live attachment muzzle-velocity modifier: "
+            f"{stats['recoil_modifier'] * 100:+.1f}%. Live weapon + attachment muzzle-velocity modifier: "
             f"{self.attachment_velocity_mod:+.2f}%. {muzzle_note} "
             "Tarkov.dev modifiers are used; player skills, armour penalties and durability are excluded."
         )
