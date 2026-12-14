@@ -365,11 +365,12 @@ class Window(QMainWindow):
         if hasattr(self,"drag_cal_status"):
             if valid:
                 status=f"Saved fit • scale {scale:.4f} • shape {self.drag_velocity_exponent:.3f}"
-                rmse=record.get("rmse_mps")
-                tooltip=f"Fit is active for the current ballistic coefficient. " + (
-                    f"Stored RMSE: {float(rmse):.2f} m/s." if rmse is not None else
-                    "Residual statistics were not stored for this fit."
-                )
+                try:
+                    rmse=float(record.get("rmse_mps"))
+                    rmse_note=f"Stored RMSE: {rmse:.2f} m/s." if math.isfinite(rmse) else "Stored RMSE is invalid."
+                except (TypeError,ValueError,OverflowError):
+                    rmse_note="Residual statistics were not stored for this fit."
+                tooltip=f"Fit is active for the current ballistic coefficient. {rmse_note}"
             elif record is not None:
                 status="Saved drag fit is stale • recalibrate for this BC"
                 tooltip="This fit predates calibration metadata or was measured with a different ballistic coefficient. Default scale 1.000 is active."
