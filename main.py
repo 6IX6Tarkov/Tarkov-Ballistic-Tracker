@@ -137,7 +137,7 @@ class Window(QMainWindow):
         self.armor_pen_result=QLabel("Calculate a shot to estimate penetration.")
         self.armor_damage_result=QLabel("—")
         self.armor_durability_result=QLabel("—")
-        for label,widget in [("Armor class",self.armor_class),("Armor durability remaining",self.armor_durability),("Armor material",self.armor_material),("Armor damage modifier",self.armor_damage_pct),("Penetration chance",self.armor_pen_result),("Damage after penetration",self.armor_damage_result),("Armor durability loss / hit",self.armor_durability_result)]:
+        for label,widget in [("Armor class",self.armor_class),("Armor durability remaining",self.armor_durability),("Armor material",self.armor_material),("Ammo armor damage % (manual)",self.armor_damage_pct),("Penetration chance",self.armor_pen_result),("Damage after penetration",self.armor_damage_result),("Armor durability loss / hit",self.armor_durability_result)]:
             armor_form.addRow(label,widget)
         armor_note=QLabel("Point-blank, single-layer estimate using nominal ammo penetration. Does not yet model range-dependent penetration, armor zones, multiple layers, blunt damage, ricochet or hit-location effects.")
         armor_note.setWordWrap(True); armor_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
