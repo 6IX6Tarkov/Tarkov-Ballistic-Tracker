@@ -53,6 +53,23 @@ class LayeredArmorTests(unittest.TestCase):
         self.assertGreaterEqual(rows[-1].penetration_chance_pct,
                                 rows[0].penetration_chance_pct)
 
+    def test_measured_penetration_loss_reduces_penetration_at_next_layer(self):
+        second = {"armor_class": 4, "durability_pct": 100, "material": "aramid"}
+        no_loss = calculate_layered_armor_interaction(
+            50, 50, [dict(self.layer, penetration_loss_pct=0), second])
+        calibrated_loss = calculate_layered_armor_interaction(
+            50, 50, [dict(self.layer, penetration_loss_pct=40), second])
+        self.assertEqual(calibrated_loss.layer_penetration_inputs, (50.0, 30.0))
+        self.assertLess(calibrated_loss.layer_penetration_chances_pct[1],
+                        no_loss.layer_penetration_chances_pct[1])
+        self.assertLess(calibrated_loss.total_penetration_chance_pct,
+                        no_loss.total_penetration_chance_pct)
+
+    def test_invalid_measured_penetration_loss_rejected(self):
+        with self.assertRaises(ValueError):
+            calculate_layered_armor_interaction(
+                40, 50, [dict(self.layer, penetration_loss_pct=101)])
+
     def test_repeated_hits_require_verified_max_durability(self):
         with self.assertRaises(ValueError):
             simulate_repeated_hits(35, 50, [self.layer], shots=3)
