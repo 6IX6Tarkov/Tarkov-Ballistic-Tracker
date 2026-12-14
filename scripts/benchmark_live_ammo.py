@@ -7,6 +7,10 @@ from pathlib import Path
 import sys
 import tempfile
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from ballistics.ammo import ammunition_items
 from ballistics.ammo_benchmark import benchmark_ammunition
 from ballistics.compatibility import load_parts
