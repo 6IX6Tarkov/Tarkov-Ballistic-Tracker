@@ -1,50 +1,80 @@
-"""Tarkov.dev weapon-part data and strict attachment compatibility helpers."""
+"""Tarkov.dev item data and strict recursive attachment compatibility helpers."""
 from __future__ import annotations
 
 import json
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
-API_URLS = {
-    "PVP": "https://json.tarkov.dev/regular/items_en",
-    "PVE": "https://json.tarkov.dev/pve/items_en",
-}
+API_BASE = "https://json.tarkov.dev"
 
 
-def _items_from_payload(payload):
-    if isinstance(payload, list):
-        return payload
-    if isinstance(payload, dict):
-        for key in ("items", "data", "results"):
-            value = payload.get(key)
-            if isinstance(value, list):
-                return value
-            if isinstance(value, dict):
-                nested = value.get("items")
-                if isinstance(nested, list):
-                    return nested
-    return []
+def _request_json(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "TarkovBallisticTracker/1.0"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _data_mapping(payload):
+    if not isinstance(payload, dict):
+        return {}
+    data = payload.get("data", payload)
+    return data if isinstance(data, dict) else {}
+
+
+def _translate(value, translations):
+    if isinstance(value, str):
+        return translations.get(value, value)
+    if isinstance(value, list):
+        return [_translate(entry, translations) for entry in value]
+    if isinstance(value, dict):
+        return {key: _translate(entry, translations) for key, entry in value.items()}
+    return value
+
+
+def _items_from_payload(payload, translations=None):
+    translations = translations or {}
+    data = payload if isinstance(payload, list) else _data_mapping(payload)
+    if isinstance(data, dict):
+        values = list(data.values())
+    elif isinstance(data, list):
+        values = data
+    else:
+        values = []
+    items = []
+    for raw in values:
+        if not isinstance(raw, dict) or not raw.get("id"):
+            continue
+        item = _translate(raw, translations)
+        # The API sometimes represents relation lists as IDs. Keep the original
+        # IDs intact; compatibility is determined from the slot filters.
+        items.append(item)
+    return items
 
 
 def load_parts(cache_path: Path, game_mode: str = "PVP", refresh: bool = False):
-    """Load cached game data, optionally refreshing from Tarkov.dev."""
+    """Load item records with English names, using a local cache."""
     cache_path = Path(cache_path)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    mode = "PVE" if str(game_mode).upper() == "PVE" else "PVP"
+    mode = "pve" if str(game_mode).upper() == "PVE" else "regular"
     if refresh or not cache_path.exists():
-        request = urllib.request.Request(
-            API_URLS[mode],
-            headers={"User-Agent": "TarkovBallisticTracker/1.0"},
-        )
-        with urllib.request.urlopen(request, timeout=20) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        items = _items_from_payload(payload)
+        raw_items = _request_json(f"{API_BASE}/{mode}/items")
+        raw_translations = _request_json(f"{API_BASE}/{mode}/items_en")
+        translations = _data_mapping(raw_translations)
+        items = _items_from_payload(raw_items, translations)
         if not items:
-            raise ValueError("The game-data service returned no item records.")
-        cache_path.write_text(json.dumps({"game_mode": mode, "items": items}), encoding="utf-8")
+            raise ValueError("Tarkov.dev returned no usable item records.")
+        cache_path.write_text(json.dumps({
+            "game_mode": mode,
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "items": items,
+        }), encoding="utf-8")
         return items
     payload = json.loads(cache_path.read_text(encoding="utf-8"))
-    return _items_from_payload(payload)
+    items = payload.get("items") if isinstance(payload, dict) else None
+    if not isinstance(items, list) or not items:
+        raise ValueError("The local item cache is empty or has an unsupported format. Refresh game data.")
+    return items
 
 
 def _id(value):
@@ -53,77 +83,62 @@ def _id(value):
     return str(value or "")
 
 
-def _slot_text(slot):
-    return " ".join(str(slot.get(key) or "") for key in ("id", "name", "nameId")).casefold()
-
-
-def _item_categories(item):
-    values = []
-    for category in item.get("categories") or []:
-        values.append(_id(category))
-        if isinstance(category, dict):
-            values.extend([str(category.get("name") or "").casefold(),
-                           str(category.get("normalizedName") or "").casefold()])
+def _category_ids(item):
+    values = set()
+    categories = item.get("categories") or []
+    if isinstance(categories, dict):
+        categories = list(categories.values())
+    for category in categories:
+        category_id = _id(category)
+        if category_id:
+            values.add(category_id)
     category = item.get("category")
-    if category:
-        values.append(_id(category))
-        if isinstance(category, dict):
-            values.extend([str(category.get("name") or "").casefold(),
-                           str(category.get("normalizedName") or "").casefold()])
-    return {value for value in values if value}
+    category_id = _id(category)
+    if category_id:
+        values.add(category_id)
+    return values
 
 
-def _slot_accepts(slot, candidate):
+def slot_items(slot, items):
+    """Return only items explicitly permitted by a Tarkov.dev slot filter."""
     filters = slot.get("filters") or {}
-    candidate_id = _id(candidate)
-    allowed = filters.get("allowedItems") or []
-    excluded = {_id(value) for value in filters.get("excludedItems") or []}
-    if candidate_id and candidate_id in excluded:
-        return False
-    if allowed:
-        allowed_ids = {_id(value) for value in allowed}
-        return bool(candidate_id and candidate_id in allowed_ids)
-    allowed_categories = filters.get("allowedCategories") or []
-    if allowed_categories:
-        allowed_ids = {_id(value) for value in allowed_categories}
-        return bool(_item_categories(candidate) & allowed_ids)
-    # No positive allow-list means we cannot prove compatibility.
-    return False
-
-
-def compatible_parts(parent, items, slot_keywords):
-    """Return only items explicitly allowed by a matching parent slot."""
-    if not parent:
-        return []
-    properties = parent.get("properties") or {}
-    slots = properties.get("slots") or []
-    keywords = tuple(word.casefold() for word in slot_keywords)
-    matching_slots = [slot for slot in slots
-                      if any(word in _slot_text(slot) for word in keywords)]
-    if not matching_slots:
+    allowed_items = {_id(value) for value in filters.get("allowedItems") or []}
+    excluded_items = {_id(value) for value in filters.get("excludedItems") or []}
+    allowed_categories = {_id(value) for value in filters.get("allowedCategories") or []}
+    excluded_categories = {_id(value) for value in filters.get("excludedCategories") or []}
+    allowed_items.discard("")
+    excluded_items.discard("")
+    allowed_categories.discard("")
+    excluded_categories.discard("")
+    if not allowed_items and not allowed_categories:
         return []
     result = []
-    seen = set()
     for candidate in items:
         candidate_id = _id(candidate)
-        if not candidate_id or candidate_id in seen:
+        categories = _category_ids(candidate)
+        if not candidate_id or candidate_id in excluded_items:
             continue
-        if any(_slot_accepts(slot, candidate) for slot in matching_slots):
+        if categories & excluded_categories:
+            continue
+        item_match = candidate_id in allowed_items
+        category_match = bool(categories & allowed_categories)
+        if item_match or category_match:
             result.append(candidate)
-            seen.add(candidate_id)
-    return sorted(result, key=lambda item: str(item.get("name") or "").casefold())
+    return sorted(result, key=lambda item: str(item.get("name") or item.get("shortName") or "").casefold())
 
 
 def weapon_items(items):
     return sorted(
         [item for item in items if "gun" in (item.get("types") or [])],
-        key=lambda item: str(item.get("name") or "").casefold(),
+        key=lambda item: str(item.get("name") or item.get("shortName") or "").casefold(),
     )
 
 
-def barrel_items(weapon, items):
-    return compatible_parts(weapon, items, ("barrel",))
+def attachment_slots(item):
+    properties = (item or {}).get("properties") or {}
+    slots = properties.get("slots") or []
+    return [slot for slot in slots if isinstance(slot, dict) and slot.get("filters") is not None]
 
 
-def muzzle_items(barrel, items):
-    return compatible_parts(barrel, items, ("muzzle", "suppressor", "flashhider", "flash hider"))
+def item_id(item):
+    return _id(item)
