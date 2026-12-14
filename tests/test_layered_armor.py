@@ -116,6 +116,15 @@ class LayeredArmorTests(unittest.TestCase):
         self.assertAlmostEqual(result.mean_damage_per_shot,10)
         self.assertLess(result.mean_final_durability_pct[0],100)
 
+    def test_monte_carlo_applies_penetration_loss_between_layers(self):
+        first=dict(self.layer,max_durability=50,penetration_loss_pct=100)
+        second={"armor_class":4,"durability_pct":100,"material":"aramid",
+                "max_durability":50}
+        result=simulate_repeated_hits_monte_carlo(
+            50,50,[first,second],shots=1,simulations=500,seed=9
+        )
+        self.assertEqual(result.full_penetration_rate_pct,0)
+
     def test_monte_carlo_requires_verified_layer_durability(self):
         with self.assertRaisesRegex(ValueError,"maximum durability"):
             simulate_repeated_hits_monte_carlo(35,50,[self.layer],simulations=10)
