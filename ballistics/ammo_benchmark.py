@@ -156,6 +156,11 @@ def benchmark_ammunition(
             "scenarios": scenarios,
         })
 
+    executed_categories = sum(
+        scenario is not None
+        for ammo_report in reports
+        for scenario in ammo_report["scenarios"].values()
+    )
     return {
         "source": "Tarkov.dev live item feed via the repository's existing loader",
         "simulations_per_category_per_ammunition": simulations,
@@ -170,7 +175,8 @@ def benchmark_ammunition(
         },
         "eligible_ammunition_count": len(reports),
         "skipped_ammunition_count": len(skipped),
-        "total_trials": len(reports) * simulations * 5,
+        "executed_scenario_count": executed_categories,
+        "total_trials": executed_categories * simulations,
         "ammunition": reports,
         "skipped": skipped,
     }
