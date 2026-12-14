@@ -259,7 +259,7 @@ def calculate_dope(shot):
             shot.drag_scale, shot.damage_falloff_exponent,
             shot.penetration_falloff_exponent, shot.drag_velocity_exponent)
     if not all(math.isfinite(v) for v in vals):
-        raise ValueError("Shot inputs must be finite.")
+        raise ValueError("Shot inputs, including terminal and drag exponents, must be finite.")
     if shot.muzzle_velocity_mps <= 0 or shot.ballistic_coefficient <= 0:
         raise ValueError("Velocity and ballistic coefficient must be positive.")
     if not .001 <= shot.drag_scale <= 100.0:
