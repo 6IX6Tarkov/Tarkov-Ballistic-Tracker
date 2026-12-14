@@ -1,0 +1,84 @@
+"""Normalize current Tarkov.dev ammunition records for the ballistic UI."""
+from __future__ import annotations
+
+
+def ammunition_items(items):
+    """Extract real ammunition records without inventing missing ballistic values."""
+    result = []
+    for item in items or []:
+        if not isinstance(item, dict) or "ammo" not in (item.get("types") or []):
+            continue
+        props = item.get("properties") or {}
+        if not isinstance(props, dict):
+            props = {}
+        velocity = props.get("initialSpeed")
+        if velocity is None:
+            velocity = item.get("initialSpeed")
+        bc = props.get("ballisticCoeficient")
+        if bc is None:
+            bc = props.get("ballisticCoefficient")
+        result.append({
+            "id": str(item.get("id") or ""),
+            "name": item.get("name") or item.get("shortName") or "Unnamed ammunition",
+            "caliber": props.get("caliber") or item.get("caliber") or "Unknown caliber",
+            "velocity_mps": _positive_number(velocity),
+            "bc": _positive_number(bc),
+            "damage": _number(props.get("damage")),
+            "penetration": _number(props.get("penetrationPower")),
+            "accuracy_modifier": _number(props.get("accuracyModifier")),
+            "recoil_modifier": _number(props.get("recoilModifier")),
+            "fragmentation_chance": _number(props.get("fragmentationChance")),
+            "projectile_count": _number(props.get("projectileCount")),
+            "bullet_mass_g": _positive_number(props.get("bulletMassGrams")),
+            "bullet_diameter_mm": _positive_number(props.get("bulletDiameterMilimeters")),
+            "source": "Tarkov.dev live item data",
+            "data_status": "live",
+        })
+    return sorted(result, key=lambda entry: entry["name"].casefold())
+
+
+def compatible_ammunition(weapon, ammunition):
+    """Filter ammo by explicit weapon allowedAmmo IDs when that list exists."""
+    props = (weapon or {}).get("properties") or {}
+    allowed = props.get("allowedAmmo") or []
+    allowed_ids = {
+        str(value.get("id") or value.get("_id") or "") if isinstance(value, dict) else str(value)
+        for value in allowed
+    }
+    allowed_ids.discard("")
+    if not allowed_ids:
+        return list(ammunition or [])
+    return [
+        ammo for ammo in (ammunition or [])
+        if str(ammo.get("id") or "") in allowed_ids or ammo.get("data_status") == "user"
+    ]
+
+
+def merge_ammunition(live, user):
+    """Prefer current API values; retain user-entered rounds absent from live data."""
+    merged = list(live or [])
+    live_ids = {str(item.get("id")) for item in merged if item.get("id")}
+    live_names = {str(item.get("name") or "").casefold() for item in merged}
+    for item in user or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("id") and str(item["id"]) in live_ids:
+            continue
+        if str(item.get("name") or "").casefold() in live_names:
+            continue
+        entry = dict(item)
+        entry["data_status"] = "user"
+        merged.append(entry)
+    return sorted(merged, key=lambda entry: str(entry.get("name") or "").casefold())
+
+
+def _number(value):
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _positive_number(value):
+    number = _number(value)
+    return number if number is not None and number > 0 else None
