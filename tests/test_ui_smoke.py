@@ -31,7 +31,7 @@ class DesktopSmokeTests(unittest.TestCase):
                 "bulletMassGrams": 4.0,
             },
         }]
-        with patch("main.load_parts", return_value=feed):
+        with patch("main.read_json", return_value={}), patch("main.load_parts", return_value=feed):
             window = main.Window()
         try:
             self.assertEqual(window.table.columnCount(), 18)
