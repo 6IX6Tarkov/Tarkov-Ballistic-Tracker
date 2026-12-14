@@ -22,8 +22,8 @@ def ammunition_items(items):
             "id": str(item.get("id") or ""),
             "name": str(item.get("name") or item.get("shortName") or "Unnamed ammunition"),
             "caliber": str(props.get("caliber") or item.get("caliber") or "Unknown caliber"),
-            "velocity_mps": _positive_number(velocity),
-            "bc": _positive_number(bc),
+            "velocity_mps": _bounded_positive_number(velocity, 2000.0),
+            "bc": _bounded_positive_number(bc, 2.0),
             "damage": _nonnegative_number(props.get("damage")),
             "penetration": _nonnegative_number(props.get("penetrationPower")),
             "armor_damage_pct": _armor_damage(props.get("armorDamage")),
@@ -80,8 +80,8 @@ def merge_ammunition(live, user):
         entry["caliber"] = str(entry.get("caliber") or "Unknown caliber").strip()
         # Persisted/manual records are untrusted input just like the live feed.
         # Normalize numeric fields before the UI or ballistic engine sees them.
-        entry["velocity_mps"] = _positive_number(entry.get("velocity_mps"))
-        entry["bc"] = _positive_number(entry.get("bc"))
+        entry["velocity_mps"] = _bounded_positive_number(entry.get("velocity_mps"), 2000.0)
+        entry["bc"] = _bounded_positive_number(entry.get("bc"), 2.0)
         entry["damage"] = _nonnegative_number(entry.get("damage"))
         entry["penetration"] = _nonnegative_number(entry.get("penetration"))
         entry["armor_damage_pct"] = _armor_damage(entry.get("armor_damage_pct"))
@@ -135,3 +135,8 @@ def _positive_integer(value):
 def _armor_damage(value):
     number = _number(value)
     return number if number is not None and 0 <= number <= 200 else None
+
+
+def _bounded_positive_number(value, maximum):
+    number = _positive_number(value)
+    return number if number is not None and number <= maximum else None
