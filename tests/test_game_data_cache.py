@@ -53,6 +53,30 @@ class GameDataCacheTests(unittest.TestCase):
             self.assertTrue(items[0]["_cache_stale"])
             self.assertEqual(items[0]["_cache_fetched_at"], old_stamp)
 
+    def test_malformed_cached_items_are_not_used_as_fresh_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "items.json"
+            stamp = datetime.now(timezone.utc).isoformat()
+            path.write_text(json.dumps({
+                "game_mode":"regular","fetched_at":stamp,
+                "items":[{"id":"valid"}, "not-an-item"],
+            }),encoding="utf-8")
+            with patch("ballistics.compatibility._request_json",side_effect=OSError("offline")):
+                with self.assertRaisesRegex(RuntimeError,"Game data download failed"):
+                    load_parts(path)
+
+    def test_nonstandard_numeric_cache_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "items.json"
+            stamp = datetime.now(timezone.utc).isoformat()
+            path.write_text(
+                '{"fetched_at":"'+stamp+'","items":[{"id":"x","bad":NaN}]}',
+                encoding="utf-8",
+            )
+            with patch("ballistics.compatibility._request_json",side_effect=OSError("offline")):
+                with self.assertRaisesRegex(RuntimeError,"Game data download failed"):
+                    load_parts(path)
+
     def test_missing_cache_and_api_failure_raises_clear_error(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "missing.json"
