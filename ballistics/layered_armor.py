@@ -313,10 +313,19 @@ def simulate_shot_outcomes_monte_carlo(
         raise ValueError("Coverage and blunt damage must be between 0 and 100 percent.")
     if penetration_deviation<0:
         raise ValueError("Penetration deviation must be nonnegative.")
-    if isinstance(simulations,bool) or int(simulations)!=simulations or not 1<=int(simulations)<=100000:
-        raise ValueError("Simulation count must be an integer from 1 to 100000.")
-    if isinstance(projectile_count,bool) or int(projectile_count)!=projectile_count or not 1<=int(projectile_count)<=100:
-        raise ValueError("Projectile count must be an integer from 1 to 100.")
+    def integer_count(value,name,minimum,maximum):
+        if isinstance(value,bool):
+            raise ValueError(name+" must be an integer.")
+        try:
+            numeric=float(value)
+        except (TypeError,ValueError,OverflowError) as exc:
+            raise ValueError(name+" must be an integer.") from exc
+        if (not math.isfinite(numeric) or not numeric.is_integer()
+                or not minimum<=numeric<=maximum):
+            raise ValueError(f"{name} must be an integer from {minimum} to {maximum}.")
+        return int(numeric)
+    simulations=integer_count(simulations,"Simulation count",1,100000)
+    projectile_count=integer_count(projectile_count,"Projectile count",1,100)
     def probability(value,name):
         if value is None:
             return None
@@ -336,17 +345,27 @@ def simulate_shot_outcomes_monte_carlo(
     for layer in layers or []:
         if not isinstance(layer,dict):
             raise ValueError("Each armor layer must be a dictionary.")
+        numeric_fields=(
+            layer.get("max_durability",0),layer.get("durability_pct",0),
+            layer.get("penetration_loss_pct",0),layer.get("armor_class"),
+            layer.get("armor_damage_pct",100),
+        )
+        if any(isinstance(value,bool) for value in numeric_fields):
+            raise ValueError("Armor layer numeric values cannot be booleans.")
         try:
-            maximum=float(layer.get("max_durability",0))
-            durability=float(layer.get("durability_pct",0))
-            loss=float(layer.get("penetration_loss_pct",0))
+            maximum,durability,loss,armor_class,armor_damage=(
+                float(value) for value in numeric_fields
+            )
         except (TypeError,ValueError,OverflowError) as exc:
             raise ValueError("Armor layer values must be numeric.") from exc
-        if (not all(math.isfinite(value) for value in (maximum,durability,loss))
-                or maximum<=0 or not 0<=durability<=100 or not 0<=loss<=100):
-            raise ValueError("Each armor layer needs valid durability and measured penetration-loss values.")
-        if "armor_class" not in layer or "material" not in layer:
-            raise ValueError("Each armor layer needs an armor class and material.")
+        if (not all(math.isfinite(value) for value in (
+                maximum,durability,loss,armor_class,armor_damage
+            )) or maximum<=0 or not 0<=durability<=100 or not 0<=loss<=100
+                or not armor_class.is_integer() or not 1<=armor_class<=6
+                or not 0<=armor_damage<=200):
+            raise ValueError("Each armor layer needs a valid class, durability, material and measured modifier values.")
+        if not isinstance(layer.get("material"),str) or not layer["material"].strip():
+            raise ValueError("Each armor layer needs a supported material name.")
         base_layers.append(dict(layer))
 
     rng=random.Random(seed)
