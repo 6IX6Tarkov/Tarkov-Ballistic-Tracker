@@ -380,7 +380,6 @@ def simulate_shot_outcomes_monte_carlo(
     for _ in range(int(simulations)):
         if not base_layers or rng.random()>=coverage:
             uncovered+=1
-            all_pass+=1
             shot_damage=damage
         else:
             sampled_penetration=max(
