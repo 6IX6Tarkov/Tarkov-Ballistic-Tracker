@@ -25,6 +25,12 @@ class JsonStorageTests(unittest.TestCase):
             path.write_text("{not json", encoding="utf-8")
             self.assertEqual(read_json(path, []), [])
 
+    def test_nonstandard_nan_json_uses_safe_default(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"corrupt.json"
+            path.write_text('{"value": NaN}',encoding="utf-8")
+            self.assertEqual(read_json(path,{"safe":True}),{"safe":True})
+
     def test_non_finite_payload_is_rejected_without_replacing_previous_file(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/"settings.json"
