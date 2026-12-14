@@ -38,8 +38,9 @@ class ArmorResult:
 def penetration_threshold(armor_class, durability_pct):
     armor_class = float(armor_class)
     durability_pct = float(durability_pct)
-    if not math.isfinite(armor_class) or not 1 <= armor_class <= 6:
-        raise ValueError("Armor class must be between 1 and 6.")
+    if (not math.isfinite(armor_class) or not armor_class.is_integer()
+            or not 1 <= armor_class <= 6):
+        raise ValueError("Armor class must be a whole number from 1 to 6.")
     if not math.isfinite(durability_pct) or not 0 <= durability_pct <= 100:
         raise ValueError("Durability must be between 0 and 100 percent.")
     return (121 - 5000 / (45 + 2 * durability_pct)) * armor_class / 10
