@@ -353,9 +353,12 @@ def calibrate_drag_curve_multi(muzzle_velocity_mps, ballistic_coefficient, measu
         raise ValueError("At least three distinct measured ranges are required to fit drag-curve shape.")
     if not all(math.isfinite(value) for pair in samples for value in pair):
         raise ValueError("Drag curve measurements must be finite.")
+    if any(distance<=0 or velocity<=0 or velocity>=muzzle_velocity_mps
+           for distance,velocity in samples):
+        raise ValueError("Each measured range and velocity must be positive; velocity must be below muzzle velocity.")
     best=None
-    for index in range(18):
-        exponent=.5+index*.2
+    for index in range(19):
+        exponent=min(4.0,.5+index*.2)
         try:
             scale=calibrate_drag_scale_multi(
                 muzzle_velocity_mps,ballistic_coefficient,samples,exponent
