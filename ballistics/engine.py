@@ -372,6 +372,10 @@ def calibrate_drag_curve_multi(muzzle_velocity_mps, ballistic_coefficient, measu
     if any(distance<=0 or velocity<=0 or velocity>=muzzle_velocity_mps
            for distance,velocity in samples):
         raise ValueError("Each measured range and velocity must be positive; velocity must be below muzzle velocity.")
+    if max(distance for distance,_ in samples)-min(distance for distance,_ in samples)<100:
+        raise ValueError("Drag-shape fitting needs at least 100 m of measurement range span.")
+    if max(velocity for _,velocity in samples)-min(velocity for _,velocity in samples)<2.0:
+        raise ValueError("Drag-shape fitting needs at least 2 m/s of measured velocity spread; use a wider range span.")
     best=None
     for index in range(15):
         exponent=.5+index*.25
