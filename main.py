@@ -11,7 +11,7 @@ from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammun
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
 from ballistics.layered_armor import calculate_layered_armor_interaction
-from ballistics.armor_data import armor_items
+from ballistics.armor_data import armor_items, effective_coverage_pct
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
@@ -316,10 +316,7 @@ class Window(QMainWindow):
     def effective_armor_coverage(self):
         profile=self.armor_item.currentData() if hasattr(self,"armor_item") else None
         zone=self.armor_hit_zone.currentData() if hasattr(self,"armor_hit_zone") else None
-        protected=(profile.get("zones") or []) if profile else []
-        if zone and protected and str(zone).casefold() not in {str(value).casefold() for value in protected}:
-            return 0.0
-        return self.armor_coverage.value()
+        return effective_coverage_pct(profile,zone,self.armor_coverage.value())
     def refresh_parts(self,refresh=False,show_message=True):
         try:
             mode=self.game_mode.currentText()
