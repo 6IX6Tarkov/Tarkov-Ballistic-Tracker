@@ -28,6 +28,7 @@ class Shot:
     bullet_mass_g: float | None = None
     base_damage: float | None = None
     base_penetration: float | None = None
+    drag_scale: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -46,20 +47,20 @@ class DopeRow:
     penetration_at_range: float | None
 
 
-def _drag(speed, bc):
+def _drag(speed, bc, drag_scale=1.0):
     # Empirical BC-scaled curve. Replace with measured Tarkov calibration data.
     coefficient = (.00000042 if speed > 1200 else .00000048 if speed > 900
                    else .00000058 if speed > 600 else .00000072 if speed > 300
                    else .00000095)
-    return coefficient * speed * speed / max(bc, .05)
+    return drag_scale * coefficient * speed * speed / max(bc, .05)
 
 
-def _derivative(s, bc, wind):
+def _derivative(s, bc, wind, drag_scale=1.0):
     x, y, z, vx, vy, vz = s
     speed = math.sqrt(vx*vx + vy*vy + (vz-wind)**2)
     if speed <= 1e-9:
         return (vx, vy, vz, 0.0, -GRAVITY, 0.0)
-    drag = _drag(speed, bc)
+    drag = _drag(speed, bc, drag_scale)
     return (vx, vy, vz, -drag*vx/speed,
             -GRAVITY-drag*vy/speed, -drag*(vz-wind)/speed)
 
@@ -68,11 +69,11 @@ def _plus(s, k, scale):
     return tuple(a + b*scale for a, b in zip(s, k))
 
 
-def _rk4(s, bc, wind):
-    k1 = _derivative(s, bc, wind)
-    k2 = _derivative(_plus(s, k1, DT/2), bc, wind)
-    k3 = _derivative(_plus(s, k2, DT/2), bc, wind)
-    k4 = _derivative(_plus(s, k3, DT), bc, wind)
+def _rk4(s, bc, wind, drag_scale=1.0):
+    k1 = _derivative(s, bc, wind, drag_scale)
+    k2 = _derivative(_plus(s, k1, DT/2), bc, wind, drag_scale)
+    k3 = _derivative(_plus(s, k2, DT/2), bc, wind, drag_scale)
+    k4 = _derivative(_plus(s, k3, DT), bc, wind, drag_scale)
     return tuple(a + DT*(b+2*c+2*d+e)/6
                  for a,b,c,d,e in zip(s,k1,k2,k3,k4))
 
@@ -85,7 +86,7 @@ def _integrate(shot, elevation, distances):
     targets, result, index, t = sorted(set(distances)), {}, 0, 0.0
     prev = (s[0],s[1],s[2],t,math.sqrt(s[3]**2+s[4]**2+s[5]**2))
     while s[0] < targets[-1]+1 and s[3] > 1 and t < 30:
-        s = _rk4(s, shot.ballistic_coefficient, wind)
+        s = _rk4(s, shot.ballistic_coefficient, wind, shot.drag_scale)
         t += DT
         speed = math.sqrt(s[3]**2+s[4]**2+s[5]**2)
         cur = (s[0],s[1],s[2],t,speed)
@@ -98,6 +99,41 @@ def _integrate(shot, elevation, distances):
         if index == len(targets):
             break
     return result
+
+
+def velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m, drag_scale=1.0):
+    """Return modeled projectile speed at a measured downrange distance."""
+    values = (muzzle_velocity_mps, ballistic_coefficient, distance_m, drag_scale)
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("Calibration inputs must be finite.")
+    if min(values) <= 0:
+        raise ValueError("Calibration inputs must be positive.")
+    state = (0.0, 0.0, 0.0, muzzle_velocity_mps, 0.0, 0.0)
+    while state[0] < distance_m and state[3] > 1:
+        state = _rk4(state, ballistic_coefficient, 0.0, drag_scale)
+    return math.sqrt(state[3]**2 + state[4]**2 + state[5]**2)
+
+
+def calibrate_drag_scale(muzzle_velocity_mps, ballistic_coefficient, distance_m, measured_velocity_mps):
+    """Fit empirical drag multiplier to one measured in-game velocity."""
+    values = (muzzle_velocity_mps, ballistic_coefficient, distance_m, measured_velocity_mps)
+    if not all(math.isfinite(v) for v in values):
+        raise ValueError("Calibration inputs must be finite.")
+    if min(values) <= 0 or measured_velocity_mps >= muzzle_velocity_mps:
+        raise ValueError("Measured velocity must be positive and below muzzle velocity.")
+    low, high = .001, 100.0
+    slow = velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m, high)
+    fast = velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m, low)
+    if measured_velocity_mps < slow or measured_velocity_mps > fast:
+        raise ValueError("Measurement is outside the model's calibration range.")
+    for _ in range(48):
+        mid = (low + high) / 2
+        modeled = velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m, mid)
+        if modeled > measured_velocity_mps:
+            low = mid
+        else:
+            high = mid
+    return (low + high) / 2
 
 
 def scale_terminal_stats(base_damage, base_penetration, muzzle_velocity, impact_velocity):
@@ -117,10 +153,10 @@ def scale_terminal_stats(base_damage, base_penetration, muzzle_velocity, impact_
 
 def calculate_dope(shot):
     vals = (shot.muzzle_velocity_mps, shot.ballistic_coefficient,
-            shot.height_over_bore_mm, shot.wind_mps, shot.wind_angle_deg)
+            shot.height_over_bore_mm, shot.wind_mps, shot.wind_angle_deg, shot.drag_scale)
     if not all(math.isfinite(v) for v in vals):
         raise ValueError("Shot inputs must be finite.")
-    if shot.muzzle_velocity_mps <= 0 or shot.ballistic_coefficient <= 0:
+    if shot.muzzle_velocity_mps <= 0 or shot.ballistic_coefficient <= 0 or shot.drag_scale <= 0:
         raise ValueError("Velocity and ballistic coefficient must be positive.")
     if shot.range_step_m <= 0 or shot.max_range_m < shot.range_step_m:
         raise ValueError("Maximum range must be at least one range step.")
