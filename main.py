@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
 from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers
-from ballistics.compatibility import load_parts, weapon_items, barrel_items, muzzle_items
+from ballistics.compatibility import load_parts, weapon_items, attachment_slots, slot_items, item_id
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
@@ -38,7 +38,7 @@ class Plot(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle("Tarkov Ballistic Tracker"); self.resize(1420,940)
-        self.ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.rows=[]; self.parts=[]
+        self.ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.rows=[]; self.parts=[]; self.attachment_selections={}
         self.build(); self.refresh_ammo(); self.refresh_parts(show_message=False); self.calculate()
     def build(self):
         self.setStyleSheet("""
@@ -80,11 +80,8 @@ class Window(QMainWindow):
         self.zero=QSpinBox(); self.zero.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.zero.setRange(25,2000); self.zero.setValue(100); self.zero.setSingleStep(25)
         self.weapon_name=QComboBox(); self.weapon_name.setMinimumWidth(230); self.weapon_name.addItem("Refresh game data to load weapons", None)
         self.weapon_name.currentIndexChanged.connect(self.weapon_changed)
-        self.barrel_part=QComboBox(); self.barrel_part.setMinimumWidth(230); self.barrel_part.addItem("Select a weapon first", None)
-        self.barrel_part.currentIndexChanged.connect(self.barrel_changed)
         self.barrel_length=QSpinBox(); self.barrel_length.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_length.setRange(0,1000); self.barrel_length.setSuffix(" mm")
         self.barrel_mod=QDoubleSpinBox(); self.barrel_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_mod.setRange(-99,100); self.barrel_mod.setDecimals(2); self.barrel_mod.setSuffix(" %")
-        self.muzzle_device=QComboBox(); self.muzzle_device.setMinimumWidth(230); self.muzzle_device.addItem("Select a barrel first", None)
         self.muzzle_mod=QDoubleSpinBox(); self.muzzle_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.muzzle_mod.setRange(-99,100); self.muzzle_mod.setDecimals(2); self.muzzle_mod.setSuffix(" %")
         self.weapon_mod=QDoubleSpinBox(); self.weapon_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.weapon_mod.setRange(-99,100); self.weapon_mod.setDecimals(2); self.weapon_mod.setSuffix(" %")
         self.final_velocity=QLabel("—"); self.final_velocity.setStyleSheet("font-size:13pt;font-weight:700;color:#e4b45f")
@@ -92,7 +89,9 @@ class Window(QMainWindow):
         refresh_parts_button=QPushButton("↻ Refresh compatible parts")
         refresh_parts_button.clicked.connect(lambda: self.refresh_parts(refresh=True))
         w.addRow("Game mode",self.game_mode); w.addRow(refresh_parts_button)
-        for label,widget in [("Weapon",self.weapon_name),("Compatible barrel",self.barrel_part),("Barrel length (manual)",self.barrel_length),("Barrel velocity modifier",self.barrel_mod),("Compatible muzzle device",self.muzzle_device),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Height over bore",self.hob),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
+        for label,widget in [("Weapon",self.weapon_name),("Barrel length (manual)",self.barrel_length),("Barrel velocity modifier",self.barrel_mod),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Height over bore",self.hob),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
+        self.attachment_box=QGroupBox("COMPATIBLE ATTACHMENTS"); self.attachment_form=QFormLayout(self.attachment_box)
+        w.addRow(self.attachment_box)
         for control in (self.vel,self.barrel_mod,self.muzzle_mod,self.weapon_mod):
             control.valueChanged.connect(self.update_effective_velocity)
         grid.addWidget(weapon,0,1)
@@ -152,22 +151,60 @@ class Window(QMainWindow):
                 QMessageBox.warning(self,"Weapon database unavailable",f"Could not load Tarkov.dev weapon data. Check your connection and try Refresh.\n\n{exc}")
 
     def weapon_changed(self,*_):
-        weapon=self.weapon_name.currentData()
-        self.barrel_part.blockSignals(True); self.barrel_part.clear()
-        self.barrel_part.addItem("Select compatible barrel",None)
-        if weapon:
-            for item in barrel_items(weapon,self.parts):
-                self.barrel_part.addItem(item.get("name") or "Unnamed barrel",item)
-        self.barrel_part.blockSignals(False)
-        self.barrel_changed()
+        self.attachment_selections.clear()
+        self.rebuild_attachment_slots()
 
-    def barrel_changed(self,*_):
-        barrel=self.barrel_part.currentData()
-        self.muzzle_device.clear()
-        self.muzzle_device.addItem("Select compatible muzzle device",None)
-        if barrel:
-            for item in muzzle_items(barrel,self.parts):
-                self.muzzle_device.addItem(item.get("name") or "Unnamed muzzle device",item)
+    def rebuild_attachment_slots(self):
+        while self.attachment_form.rowCount():
+            self.attachment_form.removeRow(0)
+        weapon=self.weapon_name.currentData()
+        if not weapon:
+            self.attachment_form.addRow(QLabel("Select a weapon to see its compatible attachment slots."))
+            return
+        self._render_attachment_slots(weapon,"",0,set())
+        if self.attachment_form.rowCount()==0:
+            self.attachment_form.addRow(QLabel("No attachment-slot data is available for this weapon."))
+
+    def _render_attachment_slots(self,parent,path,depth,ancestors):
+        if depth>=6:
+            return
+        parent_id=item_id(parent)
+        if parent_id in ancestors:
+            return
+        next_ancestors=set(ancestors)
+        if parent_id:
+            next_ancestors.add(parent_id)
+        for slot in attachment_slots(parent):
+            slot_id=str(slot.get("id") or slot.get("nameId") or slot.get("name") or "slot")
+            slot_path=f"{path}/{slot_id}" if path else slot_id
+            candidates=slot_items(slot,self.parts)
+            combo=QComboBox(); combo.setMinimumWidth(260)
+            combo.addItem("— Empty —",None)
+            for candidate in candidates:
+                combo.addItem(candidate.get("name") or candidate.get("shortName") or "Unnamed item",candidate)
+            wanted=self.attachment_selections.get(slot_path)
+            if wanted:
+                for index in range(1,combo.count()):
+                    candidate=combo.itemData(index)
+                    if item_id(candidate)==wanted:
+                        combo.setCurrentIndex(index)
+                        break
+            self.attachment_form.addRow(slot.get("name") or slot.get("nameId") or "Attachment",combo)
+            combo.currentIndexChanged.connect(
+                lambda _index,key=slot_path,control=combo:self._attachment_changed(key,control.currentData())
+            )
+            selected=combo.currentData()
+            if selected:
+                self._render_attachment_slots(selected,slot_path,depth+1,next_ancestors)
+
+    def _attachment_changed(self,path,selected):
+        prefix=path+"/"
+        for key in list(self.attachment_selections):
+            if key==path or key.startswith(prefix):
+                self.attachment_selections.pop(key,None)
+        if selected:
+            self.attachment_selections[path]=item_id(selected)
+        self.rebuild_attachment_slots()
 
     def update_effective_velocity(self,*_):
         try:
