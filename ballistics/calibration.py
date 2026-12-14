@@ -8,21 +8,26 @@ DEFAULT_DAMAGE_FALLOFF_EXPONENT = .91
 DEFAULT_PENETRATION_FALLOFF_EXPONENT = .75
 
 
-def resolve_drag_calibration(record, ballistic_coefficient):
-    """Return (scale, velocity exponent, valid) for a saved drag fit."""
+def resolve_drag_calibration(record, ballistic_coefficient, muzzle_velocity_mps):
+    """Return a saved drag fit only when BC and effective muzzle velocity match."""
     if not isinstance(record, dict):
         return DEFAULT_DRAG_SCALE, DEFAULT_DRAG_VELOCITY_EXPONENT, False
     try:
         ballistic_coefficient = float(ballistic_coefficient)
+        muzzle_velocity_mps = float(muzzle_velocity_mps)
         scale = float(record["scale"])
         exponent = float(record["drag_velocity_exponent"])
         saved_bc = float(record["ballistic_coefficient"])
+        saved_muzzle = float(record["muzzle_velocity_mps"])
         valid = (
             math.isfinite(scale) and .001 <= scale <= 100.0
             and math.isfinite(exponent) and .5 <= exponent <= 4.0
             and math.isfinite(saved_bc) and saved_bc > 0
             and math.isfinite(ballistic_coefficient) and ballistic_coefficient > 0
+            and math.isfinite(saved_muzzle) and saved_muzzle > 0
+            and math.isfinite(muzzle_velocity_mps) and muzzle_velocity_mps > 0
             and math.isclose(saved_bc, ballistic_coefficient, rel_tol=1e-6, abs_tol=1e-6)
+            and math.isclose(saved_muzzle, muzzle_velocity_mps, rel_tol=1e-5, abs_tol=1e-4)
         )
     except (KeyError, TypeError, ValueError, OverflowError):
         valid = False
