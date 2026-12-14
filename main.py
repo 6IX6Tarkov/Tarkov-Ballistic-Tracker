@@ -1,5 +1,5 @@
 """Single-page PySide6 desktop ballistic tracker."""
-import json, sys, os, shutil
+import sys, os, shutil
 from pathlib import Path
 from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
