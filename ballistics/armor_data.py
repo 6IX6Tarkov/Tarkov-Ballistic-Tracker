@@ -11,7 +11,16 @@ def armor_items(items):
     for item in items or []:
         if not isinstance(item, dict):
             continue
-        types = set(item.get("types") or [])
+        raw_types = item.get("types") or []
+        if isinstance(raw_types, str):
+            raw_types = [raw_types]
+        if not isinstance(raw_types, list):
+            raw_types = []
+        types = {
+            str(value.get("id") or value.get("name") or "")
+            if isinstance(value, dict) else str(value)
+            for value in raw_types
+        }
         if not types.intersection(ARMOR_TYPES):
             continue
         props = item.get("properties") or {}
