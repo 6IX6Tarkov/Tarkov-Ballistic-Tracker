@@ -7,6 +7,7 @@ approximations rather than BSG source behavior.
 """
 from dataclasses import dataclass
 import math
+import random
 from .penetration import calculate_armor_interaction, penetration_chance_bounds_pct
 
 
@@ -131,6 +132,126 @@ def calculate_layered_armor_interaction(
         layer_penetration_chance_ranges_pct=tuple(probability_ranges),
         layer_penetration_inputs=tuple(penetration_inputs),
         layer_penetration_outputs=tuple(penetration_outputs),
+    )
+
+
+
+@dataclass(frozen=True)
+class MonteCarloArmorResult:
+    simulations: int
+    shots_per_simulation: int
+    mean_damage_per_shot: float
+    total_damage_percentiles: tuple[float, float, float]
+    full_penetration_rate_pct: float
+    mean_final_durability_pct: tuple[float, ...]
+
+
+def simulate_repeated_hits_monte_carlo(
+    penetration, damage, layers, shots=5, simulations=2000,
+    coverage_pct=100.0, blunt_damage_pct=0.0, penetration_deviation=0.0,
+    seed=1
+):
+    """Simulate random shot outcomes using the community chance approximation.
+
+    Penetration deviation is sampled uniformly within its supplied +/- range.
+    That distribution is an explicit modeling assumption, not a published BSG
+    probability distribution. Armor durability and per-layer penetration loss
+    are updated after each simulated impact.
+    """
+    values=(float(penetration),float(damage),float(coverage_pct),
+            float(blunt_damage_pct),float(penetration_deviation))
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("Monte Carlo armor inputs must be finite.")
+    penetration,damage,coverage_pct,blunt_damage_pct,penetration_deviation=values
+    if penetration<0 or damage<=0:
+        raise ValueError("Penetration must be nonnegative and damage must be positive.")
+    if not 0<=coverage_pct<=100 or not 0<=blunt_damage_pct<=100:
+        raise ValueError("Coverage and blunt damage must be between 0 and 100 percent.")
+    if penetration_deviation<0:
+        raise ValueError("Penetration deviation must be nonnegative.")
+    if isinstance(shots,bool) or int(shots)!=shots or not 1<=int(shots)<=100:
+        raise ValueError("Shot count must be an integer from 1 to 100.")
+    if isinstance(simulations,bool) or int(simulations)!=simulations or not 1<=int(simulations)<=100000:
+        raise ValueError("Simulation count must be an integer from 1 to 100000.")
+
+    base_layers=[]
+    for layer in layers or []:
+        if not isinstance(layer,dict):
+            raise ValueError("Each armor layer must be a dictionary.")
+        maximum=float(layer.get("max_durability",0))
+        durability=float(layer.get("durability_pct",0))
+        loss=float(layer.get("penetration_loss_pct",0))
+        if not math.isfinite(maximum) or maximum<=0:
+            raise ValueError("Every simulated armor layer needs verified positive maximum durability.")
+        if not math.isfinite(durability) or not 0<=durability<=100:
+            raise ValueError("Layer durability must be between 0 and 100 percent.")
+        if not math.isfinite(loss) or not 0<=loss<=100:
+            raise ValueError("Per-layer penetration loss must be between 0 and 100 percent.")
+        base_layers.append(dict(layer))
+
+    rng=random.Random(seed)
+    totals=[]
+    total_full_penetrations=0
+    final_durability=[0.0]*len(base_layers)
+    coverage=coverage_pct/100.0
+    for _trial in range(int(simulations)):
+        current=[dict(layer) for layer in base_layers]
+        trial_damage=0.0
+        for _shot in range(int(shots)):
+            if not current or rng.random()>=coverage:
+                trial_damage+=damage
+                total_full_penetrations+=1
+                continue
+            sampled_penetration=max(
+                0.0,
+                penetration+rng.uniform(-penetration_deviation,penetration_deviation)
+            )
+            damage_scale=1.0
+            passed_all=True
+            for layer in current:
+                result=calculate_armor_interaction(
+                    sampled_penetration,damage,layer["armor_class"],
+                    layer["durability_pct"],layer.get("armor_damage_pct",100),
+                    layer["material"]
+                )
+                penetrated=rng.random()<result.penetration_chance_pct/100.0
+                durability_loss=(
+                    result.armor_durability_loss_if_penetrates if penetrated
+                    else result.armor_durability_loss_if_blocked
+                )
+                maximum=float(layer["max_durability"])
+                remaining=max(
+                    0.0,float(layer["durability_pct"])-durability_loss/maximum*100.0
+                )
+                layer["durability_pct"]=remaining
+                if not penetrated:
+                    trial_damage+=damage*damage_scale*blunt_damage_pct/100.0
+                    passed_all=False
+                    break
+                damage_scale*=result.damage_after_penetration/damage
+                sampled_penetration*=1.0-float(layer.get("penetration_loss_pct",0))/100.0
+            if passed_all:
+                trial_damage+=damage*damage_scale
+                total_full_penetrations+=1
+        totals.append(trial_damage)
+        for index,layer in enumerate(current):
+            final_durability[index]+=float(layer["durability_pct"])
+
+    ordered=sorted(totals)
+    def percentile(fraction):
+        position=(len(ordered)-1)*fraction
+        lower=int(position)
+        upper=min(lower+1,len(ordered)-1)
+        blend=position-lower
+        return ordered[lower]*(1-blend)+ordered[upper]*blend
+    mean_final=tuple(value/int(simulations) for value in final_durability)
+    return MonteCarloArmorResult(
+        simulations=int(simulations),
+        shots_per_simulation=int(shots),
+        mean_damage_per_shot=sum(totals)/(int(simulations)*int(shots)),
+        total_damage_percentiles=(percentile(.05),percentile(.50),percentile(.95)),
+        full_penetration_rate_pct=total_full_penetrations/(int(simulations)*int(shots))*100.0,
+        mean_final_durability_pct=mean_final,
     )
 
 
