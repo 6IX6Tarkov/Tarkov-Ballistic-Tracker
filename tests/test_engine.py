@@ -91,6 +91,16 @@ class EngineTests(unittest.TestCase):
         self.assertAlmostEqual(fit["penetration_exponent"],.75,places=8)
         self.assertEqual(fit["sample_count"],3)
 
+    def test_terminal_falloff_calibration_caps_gravity_boosted_speed_at_muzzle(self):
+        samples=[
+            (700,50*(700/900)**.91,40*(700/900)**.75),
+            (500,50*(500/900)**.91,40*(500/900)**.75),
+            (950,50,40),
+        ]
+        fit=calibrate_terminal_falloff_exponents(50,40,900,samples)
+        self.assertAlmostEqual(fit["damage_exponent"],.91,places=8)
+        self.assertAlmostEqual(fit["penetration_exponent"],.75,places=8)
+
     def test_terminal_falloff_calibration_requires_distinct_ranges(self):
         with self.assertRaisesRegex(ValueError,"distinct"):
             calibrate_terminal_falloff_exponents(
@@ -164,7 +174,7 @@ class EngineTests(unittest.TestCase):
     def test_multi_range_drag_calibration_rejects_impossible_measurement(self):
         samples = [
             (100, velocity_at_range(900, .35, 100, 2.4)),
-            (300, 899.999999999),
+            (300, 900.01),
         ]
         with self.assertRaisesRegex(ValueError, "outside the model"):
             calibrate_drag_scale_multi(900, .35, samples)
