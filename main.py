@@ -304,7 +304,6 @@ class Window(QMainWindow):
     def ammo_changed(self,*_):
         x=self.round.currentData()
         if not x:return
-        calibration_key=str(x.get("id") or x.get("name") or "")
         self.drag_scale=1.0
         if x.get("velocity_mps") is not None:
             self.vel.setValue(float(x["velocity_mps"]))
@@ -335,7 +334,6 @@ class Window(QMainWindow):
         self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
         self.validate_active_drag_calibration()
         self.update_effective_velocity()
-        self.validate_active_terminal_calibration()
     def validate_active_drag_calibration(self,*_):
         ammo=self.round.currentData() if hasattr(self,"round") else None
         if not ammo:
