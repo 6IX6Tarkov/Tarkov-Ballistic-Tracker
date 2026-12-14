@@ -404,8 +404,15 @@ class Window(QMainWindow):
             return
         key=str(ammo.get("id") or ammo.get("name") or "")
         record=self.drag_calibrations.get(key)
+        try:
+            muzzle=apply_velocity_modifiers(
+                self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),
+                self.weapon_mod.value(),getattr(self,"attachment_velocity_mod",0.0)
+            )
+        except (TypeError,ValueError,OverflowError):
+            muzzle=None
         self.drag_scale,self.drag_velocity_exponent,valid=resolve_drag_calibration(
-            record,self.bc.value()
+            record,self.bc.value(),muzzle
         )
         if hasattr(self,"drag_cal_status"):
             if valid:
@@ -418,10 +425,10 @@ class Window(QMainWindow):
                 tooltip=f"Fit is active for the current ballistic coefficient. {rmse_note}"
             elif record is not None:
                 status="Saved drag fit is stale • recalibrate for this BC"
-                tooltip="This fit predates calibration metadata or was measured with a different ballistic coefficient. Default scale 1.000 is active."
+                tooltip="This fit predates calibration metadata or was measured with a different ballistic coefficient or effective muzzle velocity. Default scale 1.000 is active."
             else:
                 status="Default drag curve • scale 1.000"
-                tooltip="No in-game drag calibration saved for this ammunition."
+                tooltip="No in-game drag calibration saved for this ammunition and current weapon velocity."
             self.drag_cal_status.setText(status)
             self.drag_cal_status.setToolTip(tooltip)
 
@@ -847,6 +854,8 @@ class Window(QMainWindow):
             self.final_velocity.setText("VELOCITY REQUIRED")
             if hasattr(self,"status") and self.round.currentData():
                 self.status.setText("VELOCITY REQUIRED")
+            if hasattr(self,"drag_cal_status"):
+                self.validate_active_drag_calibration()
             if hasattr(self,"terminal_cal_status"):
                 self.validate_active_terminal_calibration()
             return
@@ -932,6 +941,7 @@ class Window(QMainWindow):
             self.drag_calibrations[key]={
                 "scale":scale,
                 "ballistic_coefficient":self.bc.value(),
+                "muzzle_velocity_mps":muzzle,
                 "drag_velocity_exponent":drag_exponent,
                 "measurement_count":len(measurements),
                 "rmse_mps":diagnostics["rmse_mps"],
