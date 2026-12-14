@@ -23,10 +23,21 @@ def armor_items(items):
         if isinstance(material, dict):
             material = material.get("name") or material.get("id")
         zones = props.get("zones") or props.get("headZones") or []
+        if isinstance(zones, list):
+            zones = [
+                str(zone.get("name") or zone.get("id") or zone.get("_id"))
+                if isinstance(zone, dict) else str(zone)
+                for zone in zones
+                if (not isinstance(zone, dict) or zone.get("name") or zone.get("id") or zone.get("_id"))
+            ]
+        else:
+            zones = []
         slots = props.get("armorSlots") or []
         blunt = _number(props.get("bluntThroughput"))
         if blunt is not None and 0 <= blunt <= 1:
             blunt *= 100
+        if blunt is not None and not 0 <= blunt <= 100:
+            blunt = None
         valid_class = (
             int(armor_class)
             if armor_class is not None and armor_class.is_integer()
@@ -38,7 +49,7 @@ def armor_items(items):
             "armor_class": valid_class,
             "durability": durability,
             "material": str(material or ""),
-            "zones": [str(z) for z in zones] if isinstance(zones, list) else [],
+            "zones": zones,
             "armor_slots": slots if isinstance(slots, list) else [],
             "blunt_throughput_pct": blunt,
             "ricochet": {
