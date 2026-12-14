@@ -58,6 +58,11 @@ class EngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"three distinct"):
             calibrate_drag_curve_multi(900,.35,[(100,850),(200,800)])
 
+    def test_drag_velocity_exponent_changes_curve_shape(self):
+        stronger_low_speed_drag=velocity_at_range(900,.35,600,1.0,1.5)
+        weaker_low_speed_drag=velocity_at_range(900,.35,600,1.0,3.5)
+        self.assertGreater(weaker_low_speed_drag,stronger_low_speed_drag)
+
     def test_invalid_drag_velocity_exponent_rejected(self):
         with self.assertRaisesRegex(ValueError,"Drag velocity exponent"):
             calculate_dope(Shot(900,.35,max_range_m=300,drag_velocity_exponent=4.5))
