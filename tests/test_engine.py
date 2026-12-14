@@ -45,14 +45,22 @@ class EngineTests(unittest.TestCase):
 
     def test_multi_range_drag_curve_fit_recovers_shape_and_scale(self):
         measurements=[
-            (distance,velocity_at_range(900,.35,distance,1.8,2.6))
+            (distance,velocity_at_range(900,.35,distance,8.0,2.6))
             for distance in (100,250,400,600)
         ]
         fit=calibrate_drag_curve_multi(900,.35,measurements)
-        self.assertAlmostEqual(fit["drag_scale"],1.8,delta=.08)
+        self.assertAlmostEqual(fit["drag_scale"],8.0,delta=.08)
         self.assertAlmostEqual(fit["drag_velocity_exponent"],2.6,delta=.03)
         self.assertLess(fit["rmse_mps"],.05)
         self.assertEqual(fit["sample_count"],4)
+
+    def test_drag_curve_fit_rejects_insufficient_velocity_spread(self):
+        samples=[
+            (distance,velocity_at_range(900,.35,distance,1.0,2.0))
+            for distance in (100,200,300)
+        ]
+        with self.assertRaisesRegex(ValueError,"2 m/s"):
+            calibrate_drag_curve_multi(900,.35,samples)
 
     def test_drag_curve_fit_requires_three_distinct_ranges(self):
         with self.assertRaisesRegex(ValueError,"three distinct"):
