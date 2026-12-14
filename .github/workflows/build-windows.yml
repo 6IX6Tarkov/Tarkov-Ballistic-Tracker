@@ -57,7 +57,7 @@ jobs:
       - name: Run unit and desktop integration tests with branch coverage
         shell: pwsh
         run: |
-          python -m coverage run --branch --source=ballistics -m unittest discover -s tests -v
+          python -m coverage run --branch --source=ballistics,main -m unittest discover -s tests -v
           python -m coverage report -m
           python -m coverage xml -o coverage.xml
 
