@@ -369,6 +369,8 @@ class Window(QMainWindow):
         self.drag_scale=1.0
         if x.get("velocity_mps") is not None:
             self.vel.setValue(float(x["velocity_mps"]))
+        else:
+            self.vel.setValue(0.0)
         if x.get("bc") is not None:
             self.bc.setValue(float(x["bc"]))
             bc_note=f'BC {float(x["bc"]):.3f}'
@@ -393,7 +395,7 @@ class Window(QMainWindow):
             f'• Pen {x.get("penetration") if x.get("penetration") is not None else "unknown"} '
             f'• {bc_note} • {" / ".join(extra)} • {x.get("source","")}'
         )
-        self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
+        self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED • MANUAL BASE VELOCITY ACCEPTED")
         self.validate_active_drag_calibration()
         self.update_effective_velocity()
     def validate_active_drag_calibration(self,*_):
@@ -841,6 +843,11 @@ class Window(QMainWindow):
             self.hob.setValue(0)
 
     def update_effective_velocity(self,*_):
+        if self.vel.value() <= 0:
+            self.final_velocity.setText("VELOCITY REQUIRED")
+            if hasattr(self,"terminal_cal_status"):
+                self.validate_active_terminal_calibration()
+            return
         try:
             final=apply_velocity_modifiers(
                 self.vel.value(), self.barrel_mod.value(), self.muzzle_mod.value(),
@@ -1014,7 +1021,7 @@ class Window(QMainWindow):
     def calculate(self):
         try:
             x=self.round.currentData()
-            if not x or not x.get("velocity_mps"):raise ValueError("This round has no muzzle velocity. Enter a verified value first.")
+            if not x or self.vel.value() <= 0:raise ValueError("Enter a verified base muzzle velocity for the selected ammunition first.")
             final_velocity=apply_velocity_modifiers(
                 self.vel.value(), self.barrel_mod.value(), self.muzzle_mod.value(),
                 self.weapon_mod.value(), getattr(self,"attachment_velocity_mod",0.0)
