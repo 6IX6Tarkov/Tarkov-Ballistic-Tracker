@@ -24,6 +24,12 @@ class CalibrationMetadataTests(unittest.TestCase):
                 "muzzle_velocity_mps":900}
         self.assertEqual(resolve_drag_calibration(record,.35,900),(1.0,2.0,False))
 
+    def test_drag_fit_from_previous_model_version_is_stale(self):
+        record={"model_version":DRAG_CALIBRATION_MODEL_VERSION-1,
+                "scale":2.4,"drag_velocity_exponent":2.0,
+                "ballistic_coefficient":.35,"muzzle_velocity_mps":900}
+        self.assertEqual(resolve_drag_calibration(record,.35,900),(1.0,2.0,False))
+
     def test_legacy_drag_scale_without_metadata_is_stale(self):
         self.assertEqual(resolve_drag_calibration(2.4,.35,900),(1.0,2.0,False))
 
@@ -45,6 +51,16 @@ class CalibrationMetadataTests(unittest.TestCase):
         self.assertFalse(terminal_calibration_matches(record,50,40,.35,910,2.4,2.6))
         self.assertFalse(terminal_calibration_matches(record,50,40,.35,900,2.4,2.5))
         self.assertFalse(terminal_calibration_matches(record,50,39,.35,900,2.4,2.6))
+
+    def test_terminal_fit_from_previous_model_version_is_stale(self):
+        record={
+            "model_version":TERMINAL_CALIBRATION_MODEL_VERSION-1,
+            "base_damage":50,"base_penetration":40,"ballistic_coefficient":.35,
+            "muzzle_velocity_mps":900,"drag_scale":1.0,
+            "drag_velocity_exponent":2.0,"damage_exponent":.91,
+            "penetration_exponent":.75,
+        }
+        self.assertFalse(terminal_calibration_matches(record,50,40,.35,900,1.0,2.0))
 
     def test_missing_or_invalid_terminal_inputs_fail_closed(self):
         self.assertFalse(terminal_calibration_matches({},None,40,.35,900,1.0,2.0))
