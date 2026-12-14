@@ -204,7 +204,9 @@ def calibrate_terminal_falloff_exponents(
     """Fit damage and penetration velocity exponents to measured in-game results.
 
     Measurements are (impact_velocity_mps, observed_damage, observed_penetration).
-    At least two distinct sub-muzzle impact velocities are required.
+    At least two distinct sub-muzzle impact velocities are required. Speeds at
+    or above muzzle velocity are capped at the base-stat reference because
+    gravity can slightly increase total impact speed.
     """
     values = (base_damage, base_penetration, muzzle_velocity_mps)
     if not all(math.isfinite(value) and value > 0 for value in values):
@@ -220,6 +222,8 @@ def calibrate_terminal_falloff_exponents(
         raise ValueError("At least two terminal-stat measurements are required.")
     if len({velocity for velocity, _, _ in samples}) != len(samples):
         raise ValueError("Terminal-stat measurements need distinct impact velocities.")
+    if len({velocity for velocity, _, _ in samples if velocity < muzzle_velocity_mps}) < 2:
+        raise ValueError("At least two distinct sub-muzzle impact velocities are required to fit falloff.")
     damage_points, penetration_points = [], []
     for velocity, damage, penetration in samples:
         if (not all(math.isfinite(value) and value > 0
