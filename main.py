@@ -461,7 +461,7 @@ class Window(QMainWindow):
         show("accuracy_modifier",lambda v,signed=False:f"{(v*100 if abs(v)<=1 else v):+.2f}%" if signed else f"{(v*100 if abs(v)<=1 else v):.2f}%")
         muzzle_lines = []
         for path, part_id in self.attachment_selections.items():
-            if not any(token in path.casefold() for token in ("muzzle", "suppressor", "brake", "compensator")):
+            if not any(token in path.casefold() for token in ("barrel", "muzzle", "suppressor", "brake", "compensator")):
                 continue
             part = by_id.get(part_id)
             if not part:
