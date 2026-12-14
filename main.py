@@ -285,6 +285,10 @@ class Window(QMainWindow):
         if not profile:
             if hasattr(self,"armor_zones_note"):
                 self.armor_zones_note.setText("Manual armor inputs. No game-data armor profile selected.")
+            if hasattr(self,"armor_hit_zone"):
+                self.armor_hit_zone.blockSignals(True); self.armor_hit_zone.clear()
+                self.armor_hit_zone.addItem("All protected zones",None)
+                self.armor_hit_zone.blockSignals(False)
             return
         if profile.get("armor_class") is not None and 1 <= profile["armor_class"] <= 6:
             self.armor_class.setCurrentIndex(int(profile["armor_class"])-1)
