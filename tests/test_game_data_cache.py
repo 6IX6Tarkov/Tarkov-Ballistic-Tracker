@@ -87,6 +87,14 @@ class GameDataCacheTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,"Game data download failed"):
                     load_parts(path)
 
+    def test_non_object_cache_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"items.json"
+            path.write_text('[{"id":"wrong-root"}]',encoding="utf-8")
+            with patch("ballistics.compatibility._request_json",side_effect=OSError("offline")):
+                with self.assertRaisesRegex(RuntimeError,"Game data download failed"):
+                    load_parts(path)
+
     def test_nonstandard_numeric_cache_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "items.json"
