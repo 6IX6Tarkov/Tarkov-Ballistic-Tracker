@@ -205,8 +205,8 @@ def item_conflicts(first, second, first_slot_id=None, second_slot_id=None):
     second_conflicts = {_id(value) for value in (second or {}).get("conflictingItems") or []}
     if second_id in first_conflicts or first_id in second_conflicts:
         return True
-    first_slots = {str(value) for value in (first or {}).get("conflictingSlotIds") or []}
-    second_slots = {str(value) for value in (second or {}).get("conflictingSlotIds") or []}
+    first_slots = {_id(value) for value in (first or {}).get("conflictingSlotIds") or []}
+    second_slots = {_id(value) for value in (second or {}).get("conflictingSlotIds") or []}
     return (
         (second_slot_id is not None and str(second_slot_id) in first_slots)
         or (first_slot_id is not None and str(first_slot_id) in second_slots)
