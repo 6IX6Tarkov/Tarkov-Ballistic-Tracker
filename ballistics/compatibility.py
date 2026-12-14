@@ -82,9 +82,11 @@ def _read_cache(cache_path, expected_mode=None):
         )
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
         return None
+    if not isinstance(payload, dict):
+        return None
     if expected_mode is not None and payload.get("game_mode") != expected_mode:
         return None
-    items = payload.get("items") if isinstance(payload, dict) else None
+    items = payload.get("items")
     if (not isinstance(items, list) or not items
             or any(not isinstance(item, dict) or not item.get("id") for item in items)):
         return None
