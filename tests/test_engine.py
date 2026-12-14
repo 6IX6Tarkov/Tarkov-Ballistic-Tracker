@@ -50,6 +50,12 @@ class EngineTests(unittest.TestCase):
         fitted = calibrate_drag_scale(900, .35, 400, measured)
         self.assertAlmostEqual(fitted, 2.4, places=5)
 
+    def test_velocity_at_range_interpolates_fractional_distance(self):
+        near = velocity_at_range(900, .35, 100.1)
+        far = velocity_at_range(900, .35, 100.9)
+        self.assertGreater(near, far)
+        self.assertLess(far, 900)
+
     def test_drag_scale_changes_retained_velocity(self):
         default = calculate_dope(Shot(900,.35,max_range_m=400))
         calibrated = calculate_dope(Shot(900,.35,max_range_m=400,drag_scale=2.0))
