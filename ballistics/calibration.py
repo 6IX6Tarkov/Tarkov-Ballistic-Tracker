@@ -18,7 +18,7 @@ def resolve_drag_calibration(record, ballistic_coefficient):
         exponent = float(record["drag_velocity_exponent"])
         saved_bc = float(record["ballistic_coefficient"])
         valid = (
-            math.isfinite(scale) and scale > 0
+            math.isfinite(scale) and .001 <= scale <= 100.0
             and math.isfinite(exponent) and .5 <= exponent <= 4.0
             and math.isfinite(saved_bc) and saved_bc > 0
             and math.isfinite(ballistic_coefficient) and ballistic_coefficient > 0
@@ -54,7 +54,9 @@ def terminal_calibration_matches(
         if not all(math.isfinite(value) for value in values):
             return False
         if min(base_damage, base_penetration, ballistic_coefficient,
-               muzzle_velocity_mps, drag_scale) <= 0:
+               muzzle_velocity_mps) <= 0:
+            return False
+        if not .001 <= drag_scale <= 100.0:
             return False
         if not .5 <= drag_velocity_exponent <= 4.0:
             return False
