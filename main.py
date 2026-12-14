@@ -10,7 +10,7 @@ from ballistics.compatibility import (load_parts, weapon_items, attachment_slots
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
-from ballistics.layered_armor import calculate_layered_armor_interaction, simulate_repeated_hits
+from ballistics.layered_armor import (calculate_layered_armor_interaction, simulate_repeated_hits, simulate_repeated_hits_monte_carlo)
 from ballistics.body_hitboxes import KNOWN_BODY_HITBOX_THRESHOLDS, evaluate_body_hitbox
 from ballistics.guaranteed_penetration import evaluate_guaranteed_armor_penetration
 from ballistics.armor_data import armor_items, effective_coverage_pct
@@ -977,9 +977,29 @@ class Window(QMainWindow):
                 remaining=" / ".join(
                     f"L{i+1} {pct:.1f}%" for i,pct in enumerate(last.layer_durability_pct)
                 )
+                monte=simulate_repeated_hits_monte_carlo(
+                    terminal.penetration_at_range if terminal.penetration_at_range is not None else x["penetration"],
+                    terminal.damage_at_range if terminal.damage_at_range is not None else x["damage"],
+                    layers,self.armor_repeat_shots.value(),simulations=1000,
+                    coverage_pct=self.effective_armor_coverage(),
+                    blunt_damage_pct=self.armor_blunt.value(),
+                    penetration_deviation=x.get("penetration_deviation") or 0,
+                    seed=2026
+                )
+                low,median,high=monte.total_damage_percentiles
                 self.armor_wear_result.setText(
-                    f"After {last.shot_number} hits: {last.penetration_chance_pct:.1f}% "
-                    f"all-layer penetration (starts {first.penetration_chance_pct:.1f}%) • {remaining}"
+                    f"Expected-value wear: after {last.shot_number} hits, "
+                    f"{last.penetration_chance_pct:.1f}% all-layer pass (starts "
+                    f"{first.penetration_chance_pct:.1f}%) • {remaining}. "
+                    f"1,000-run simulation: mean {monte.mean_damage_per_shot:.1f} damage/hit; "
+                    f"total damage P5/P50/P95 {low:.1f}/{median:.1f}/{high:.1f}; "
+                    f"full-pass rate {monte.full_penetration_rate_pct:.1f}%."
+                )
+                self.armor_wear_result.setToolTip(
+                    "The stochastic estimate samples each shot's penetration outcome and armor wear. "
+                    "Penetration deviation is sampled uniformly across its +/- range; this distribution "
+                    "is an explicit assumption, not a published BSG probability distribution. "
+                    "The underlying penetration chance remains a community-derived approximation."
                 )
             else:
                 self.body_hitbox_result.setText("Unavailable — ammo penetration data missing")
