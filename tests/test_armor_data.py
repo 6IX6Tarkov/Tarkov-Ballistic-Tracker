@@ -30,6 +30,18 @@ class ArmorDataTests(unittest.TestCase):
         self.assertEqual(result[0]["zones"], ["Top"])
         self.assertEqual(result[0]["ricochet"]["ricochetY"], .4)
 
+    def test_non_finite_and_fractional_live_values_are_not_trusted(self):
+        result = armor_items([{
+            "id": "bad-armor", "name": "Bad Armor", "types": ["armor"],
+            "properties": {
+                "class": 5.5, "durability": float("inf"),
+                "bluntThroughput": float("nan"),
+            },
+        }])
+        self.assertIsNone(result[0]["armor_class"])
+        self.assertIsNone(result[0]["durability"])
+        self.assertIsNone(result[0]["blunt_throughput_pct"])
+
     def test_ignores_non_armor_items(self):
         self.assertEqual(armor_items([{"id": "gun", "types": ["gun"], "properties": {}}]), [])
 
