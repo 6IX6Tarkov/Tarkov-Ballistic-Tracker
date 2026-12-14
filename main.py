@@ -478,13 +478,16 @@ class Window(QMainWindow):
             return
         if profile.get("armor_class") is not None and 1 <= profile["armor_class"] <= 6:
             self.armor_class.setCurrentIndex(int(profile["armor_class"])-1)
+        material_applied=False
         if profile.get("material"):
             key=str(profile["material"]).casefold().replace("_","").replace(" ","")
             material_map={"armorsteel":"Armor steel","armoredsteel":"Armor steel",
                 "uhmwpe":"UHMWPE","combinedmaterials":"Combined","aluminum":"Aluminium"}
             target=material_map.get(key,str(profile["material"]).title())
             index=self.armor_material.findText(target,Qt.MatchFlag.MatchFixedString)
-            if index>=0:self.armor_material.setCurrentIndex(index)
+            if index>=0:
+                self.armor_material.setCurrentIndex(index)
+                material_applied=True
         if profile.get("durability") is not None:
             self.armor_durability.setValue(100.0)
             self.armor_max_durability.setValue(max(1.0,float(profile["durability"])))
@@ -508,6 +511,8 @@ class Window(QMainWindow):
             unknown_fields.append("durability unavailable; manual maximum remains active")
         if not profile.get("material"):
             unknown_fields.append("material unavailable; manual material remains active")
+        elif not material_applied:
+            unknown_fields.append("material not mapped; manual material remains active")
         manual_note=(" • " + "; ".join(unknown_fields)) if unknown_fields else ""
         self.armor_zones_note.setText(
             f"Live Tarkov.dev profile • Class {profile.get('armor_class') or 'unknown'}"
