@@ -1177,6 +1177,10 @@ class Window(QMainWindow):
                     f"{ammo_events.projectile_count} projectile(s)/round"
                     + (" assumed because the feed has no count" if ammo_events.projectile_count_assumed else "")
                 )
+                durability_loss_text=" / ".join(
+                    "L{} {:.3f}%".format(i+1,value)
+                    for i,value in enumerate(shot_mc.mean_durability_loss_pct)
+                ) or "—"
                 self.armor_wear_result.setText(
                     f"Expected-value wear: after {last.shot_number} hits, "
                     f"{last.penetration_chance_pct:.1f}% all-layer pass (starts "
@@ -1193,7 +1197,7 @@ class Window(QMainWindow):
                     f"uncovered {shot_mc.uncovered_count}/10,000 "
                     f"({shot_mc.uncovered_rate_pct:.1f}%).\n"
                     f"Layer blocks: {layer_blocks}. Mean durability loss/shot: "
-                    f"{' / '.join(f'L{i+1} {v:.3f}%' for i,v in enumerate(shot_mc.mean_durability_loss_pct)) or '—'}.\n"
+                    f"{durability_loss_text}.\n"
                     f"Independent source-event rolls (not armor-correlated): fragmentation ≥1: "
                     f"{fragment_text}; ricochet ≥1: {ricochet_text}. Event model: {projectile_note}."
                 )
