@@ -150,7 +150,7 @@ class EngineTests(unittest.TestCase):
 
     def test_drag_fit_diagnostics_reject_unreachable_measurements(self):
         with self.assertRaisesRegex(ValueError,"did not reach"):
-            drag_fit_diagnostics(900,.35,[(300,800)],100)
+            drag_fit_diagnostics(10,.05,[(300,8)],100)
 
     def test_multi_range_drag_calibration_recovers_known_scale(self):
         samples = [
