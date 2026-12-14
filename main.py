@@ -152,9 +152,11 @@ class Window(QMainWindow):
         self.armor_item=QComboBox()
         self.armor_item.addItem("Manual armor inputs",None)
         self.armor_item.currentIndexChanged.connect(self.armor_item_changed)
+        self.armor_hit_zone=QComboBox(); self.armor_hit_zone.addItem("All protected zones",None)
         self.armor_zones_note=QLabel("Choose a live armor item to load its class, material, blunt throughput and protected zones.")
         self.armor_zones_note.setWordWrap(True)
         armor_form.addRow("Live armor item",self.armor_item)
+        armor_form.addRow("Target body zone",self.armor_hit_zone)
         armor_form.addRow("Game-data coverage",self.armor_zones_note)
         self.armor_class=QComboBox()
         for level in range(1,7): self.armor_class.addItem(f"Class {level}",level)
@@ -297,7 +299,12 @@ class Window(QMainWindow):
             self.armor_durability.setValue(100.0)
         if profile.get("blunt_throughput_pct") is not None:
             self.armor_blunt.setValue(max(0,min(100,profile["blunt_throughput_pct"])))
-        zones=", ".join(profile.get("zones") or []) or "not supplied"
+        zones_list=profile.get("zones") or []
+        self.armor_hit_zone.blockSignals(True); self.armor_hit_zone.clear()
+        self.armor_hit_zone.addItem("All protected zones",None)
+        for zone in zones_list:self.armor_hit_zone.addItem(zone,zone)
+        self.armor_hit_zone.blockSignals(False)
+        zones=", ".join(zones_list) or "not supplied"
         slots=profile.get("armor_slots") or []
         ricochet=profile.get("ricochet") or {}
         ricochet_note=f" • Helmet ricochet params: {ricochet}" if ricochet else ""
@@ -306,6 +313,13 @@ class Window(QMainWindow):
             f" • Base durability {profile.get('durability') or 'unknown'}"
             f" • Zones: {zones} • Armor slots: {len(slots)}{ricochet_note}"
         )
+    def effective_armor_coverage(self):
+        profile=self.armor_item.currentData() if hasattr(self,"armor_item") else None
+        zone=self.armor_hit_zone.currentData() if hasattr(self,"armor_hit_zone") else None
+        protected=(profile.get("zones") or []) if profile else []
+        if zone and protected and str(zone).casefold() not in {str(value).casefold() for value in protected}:
+            return 0.0
+        return self.armor_coverage.value()
     def refresh_parts(self,refresh=False,show_message=True):
         try:
             mode=self.game_mode.currentText()
@@ -577,7 +591,7 @@ class Window(QMainWindow):
                 armor=calculate_layered_armor_interaction(
                     terminal.penetration_at_range if terminal.penetration_at_range is not None else x["penetration"],
                     terminal.damage_at_range if terminal.damage_at_range is not None else x["damage"],
-                    layers,self.armor_coverage.value(),self.armor_blunt.value()
+                    layers,self.effective_armor_coverage(),self.armor_blunt.value()
                 )
                 self.armor_pen_result.setText(f"{armor.total_penetration_chance_pct:.1f}% all layers at {terminal.distance_m} m • layer chances: {', '.join(f'{v:.1f}%' for v in armor.layer_penetration_chances_pct)}")
                 self.armor_damage_result.setText(f"{armor.expected_health_damage:.1f} expected damage / hit")
@@ -617,7 +631,7 @@ class Window(QMainWindow):
                         "armor_damage_pct":self.armor_damage_pct.value()})
                 row_armor=calculate_layered_armor_interaction(
                     r.penetration_at_range,r.damage_at_range,layers,
-                    self.armor_coverage.value(),self.armor_blunt.value())
+                    self.effective_armor_coverage(),self.armor_blunt.value())
                 armor_pass=f"{row_armor.total_penetration_chance_pct:.1f}%"
             vals=[r.distance_m,f"{r.drop_cm:+.2f}",f"{vertical:+.2f} {unit}",f"{r.wind_drift_cm:+.2f}",f"{wind:+.2f} {unit}",f"{r.velocity_mps:.1f}",f"{r.velocity_retained_pct:.1f}%",f"{r.damage_at_range:.1f}" if r.damage_at_range is not None else "Unknown",f"{r.penetration_at_range:.1f}" if r.penetration_at_range is not None else "Unknown",armor_pass,f"{r.energy_j:.0f}" if r.energy_j is not None else "Unknown",f"{r.flight_time_s:.3f}"]
             for j,v in enumerate(vals):
