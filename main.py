@@ -170,6 +170,7 @@ class Window(QMainWindow):
         )
         self.terminal_calibration_points.setMaximumHeight(88)
         self.terminal_cal_status=QLabel("Default falloff exponents • damage 0.91 • penetration 0.75")
+        self.bc.valueChanged.connect(self.validate_active_drag_calibration)
         self.bc.valueChanged.connect(self.validate_active_terminal_calibration)
         terminal_button=QPushButton("FIT TERMINAL FALLOFF TO IN-GAME MEASUREMENTS")
         terminal_button.clicked.connect(self.calibrate_terminal_falloff)
@@ -304,15 +305,7 @@ class Window(QMainWindow):
         x=self.round.currentData()
         if not x:return
         calibration_key=str(x.get("id") or x.get("name") or "")
-        try:
-            self.drag_scale=float(self.drag_calibrations.get(calibration_key,1.0))
-            if not math.isfinite(self.drag_scale) or self.drag_scale <= 0:
-                self.drag_scale=1.0
-        except (TypeError,ValueError,OverflowError):
-            self.drag_scale=1.0
-        if hasattr(self,"drag_cal_status"):
-            self.drag_cal_status.setText(f"Saved calibration • drag scale {self.drag_scale:.4f}" if calibration_key in self.drag_calibrations else "Default drag curve • scale 1.000")
-            self.drag_cal_status.setToolTip("")
+        self.drag_scale=1.0
         if x.get("velocity_mps") is not None:
             self.vel.setValue(float(x["velocity_mps"]))
         if x.get("bc") is not None:
@@ -340,8 +333,43 @@ class Window(QMainWindow):
             f'• {bc_note} • {" / ".join(extra)} • {x.get("source","")}'
         )
         self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
+        self.validate_active_drag_calibration()
         self.update_effective_velocity()
         self.validate_active_terminal_calibration()
+    def validate_active_drag_calibration(self,*_):
+        ammo=self.round.currentData() if hasattr(self,"round") else None
+        if not ammo:
+            return
+        key=str(ammo.get("id") or ammo.get("name") or "")
+        record=self.drag_calibrations.get(key)
+        valid=False
+        scale=1.0
+        if isinstance(record,dict):
+            try:
+                candidate=float(record["scale"])
+                valid=(
+                    math.isfinite(candidate) and candidate>0
+                    and math.isclose(float(record["ballistic_coefficient"]),self.bc.value(),
+                                     rel_tol=1e-6,abs_tol=1e-6)
+                )
+                if valid:
+                    scale=candidate
+            except (KeyError,TypeError,ValueError,OverflowError):
+                valid=False
+        self.drag_scale=scale
+        if hasattr(self,"drag_cal_status"):
+            if valid:
+                status=f"Saved calibration • drag scale {scale:.4f}"
+                tooltip="Fit is active for the current ballistic coefficient."
+            elif record is not None:
+                status="Saved drag fit is stale • recalibrate for this BC"
+                tooltip="This fit predates calibration metadata or was measured with a different ballistic coefficient. Default scale 1.000 is active."
+            else:
+                status="Default drag curve • scale 1.000"
+                tooltip="No in-game drag calibration saved for this ammunition."
+            self.drag_cal_status.setText(status)
+            self.drag_cal_status.setToolTip(tooltip)
+
     def validate_active_terminal_calibration(self,*_):
         ammo=self.round.currentData() if hasattr(self,"round") else None
         if not ammo:
@@ -763,9 +791,14 @@ class Window(QMainWindow):
             diagnostics=drag_fit_diagnostics(muzzle,self.bc.value(),measurements,scale)
             key=str(x.get("id") or x.get("name") or "")
             if not key: raise ValueError("Selected ammunition has no stable identifier.")
-            self.drag_calibrations[key]=scale
+            self.drag_calibrations[key]={
+                "scale":scale,
+                "ballistic_coefficient":self.bc.value(),
+                "measurement_count":len(measurements),
+            }
             write_json_atomic(CALIBRATION_DB, self.drag_calibrations)
             self.drag_scale=scale
+            self.validate_active_drag_calibration()
             self.validate_active_terminal_calibration()
             self.drag_cal_status.setText(
                 f"Calibrated • {fit_label} • scale {scale:.4f} • "
