@@ -8,15 +8,18 @@ from dataclasses import dataclass
 import math
 
 MATERIAL_DESTRUCTIBILITY = {
-    "aramid": 0.19,
-    "uhmwpe": 0.34,
+    # Material destructibility values from the community-documented Tarkov table.
+    # Keep full precision: this directly scales modeled armor durability loss.
+    "aramid": 0.1875,
+    "uhmwpe": 0.3375,
     "combined": 0.375,
-    "titan": 0.41,
+    "combined materials": 0.375,
+    "titan": 0.4125,
     "aluminium": 0.45,
     "aluminum": 0.45,
-    "armor steel": 0.53,
-    "armored steel": 0.53,
-    "ceramic": 0.55,
+    "armor steel": 0.525,
+    "armored steel": 0.525,
+    "ceramic": 0.60,
     "glass": 0.60,
 }
 
