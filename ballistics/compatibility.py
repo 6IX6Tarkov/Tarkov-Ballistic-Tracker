@@ -114,7 +114,7 @@ def _write_cache(cache_path, game_mode, items, fetched_at):
             prefix=cache_path.name + ".", suffix=".tmp", delete=False
         ) as handle:
             temporary_path = Path(handle.name)
-            json.dump(payload, handle)
+            json.dump(payload, handle, allow_nan=False)
             handle.flush()
             os.fsync(handle.fileno())
         temporary_path.replace(cache_path)
