@@ -83,6 +83,19 @@ class AmmunitionTests(unittest.TestCase):
     def test_empty_allowlist_does_not_hide_ammo(self):
         self.assertEqual(len(compatible_ammunition({"properties": {}}, [{"id": "a"}])), 1)
 
+    def test_saved_user_ammo_is_sanitized_before_ui_use(self):
+        merged=merge_ammunition([], [{
+            "name":"Edited Round","velocity_mps":float("nan"),"bc":"inf",
+            "damage":-5,"penetration":"not-a-number",
+            "fragmentation_chance":1.5,"ricochet_chance":.2,
+            "projectile_count":2.5,"bullet_mass_g":float("inf"),
+        }])
+        ammo=merged[0]
+        for key in ("velocity_mps","bc","damage","penetration",
+                    "fragmentation_chance","projectile_count","bullet_mass_g"):
+            self.assertIsNone(ammo[key],key)
+        self.assertEqual(ammo["ricochet_chance"],.2)
+
     def test_live_values_take_precedence_over_same_named_user_round(self):
         live = [{"id": "api-1", "name": "Round", "velocity_mps": 900}]
         user = [{"name": "Round", "velocity_mps": 700}, {"name": "Custom"}]
