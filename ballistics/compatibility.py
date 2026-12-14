@@ -72,11 +72,17 @@ def _items_from_payload(payload, translations=None):
 
 def _read_cache(cache_path):
     try:
-        payload = json.loads(cache_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        payload = json.loads(
+            cache_path.read_text(encoding="utf-8"),
+            parse_constant=lambda value: (_ for _ in ()).throw(
+                ValueError(f"Non-standard JSON numeric constant: {value}")
+            ),
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
         return None
     items = payload.get("items") if isinstance(payload, dict) else None
-    if not isinstance(items, list) or not items:
+    if (not isinstance(items, list) or not items
+            or any(not isinstance(item, dict) or not item.get("id") for item in items)):
         return None
     fetched_at = payload.get("fetched_at")
     try:
