@@ -55,25 +55,27 @@ def _drag(speed, bc, drag_scale=1.0):
     return drag_scale * coefficient * speed * speed / max(bc, .05)
 
 
-def _derivative(s, bc, wind, drag_scale=1.0):
+def _derivative(s, bc, wind_x, wind_z, drag_scale=1.0):
+    """Differentiate ground-relative motion using the full horizontal air velocity."""
     x, y, z, vx, vy, vz = s
-    speed = math.sqrt(vx*vx + vy*vy + (vz-wind)**2)
+    relative_x, relative_y, relative_z = vx - wind_x, vy, vz - wind_z
+    speed = math.sqrt(relative_x**2 + relative_y**2 + relative_z**2)
     if speed <= 1e-9:
         return (vx, vy, vz, 0.0, -GRAVITY, 0.0)
     drag = _drag(speed, bc, drag_scale)
-    return (vx, vy, vz, -drag*vx/speed,
-            -GRAVITY-drag*vy/speed, -drag*(vz-wind)/speed)
+    return (vx, vy, vz, -drag*relative_x/speed,
+            -GRAVITY-drag*relative_y/speed, -drag*relative_z/speed)
 
 
 def _plus(s, k, scale):
     return tuple(a + b*scale for a, b in zip(s, k))
 
 
-def _rk4(s, bc, wind, drag_scale=1.0):
-    k1 = _derivative(s, bc, wind, drag_scale)
-    k2 = _derivative(_plus(s, k1, DT/2), bc, wind, drag_scale)
-    k3 = _derivative(_plus(s, k2, DT/2), bc, wind, drag_scale)
-    k4 = _derivative(_plus(s, k3, DT), bc, wind, drag_scale)
+def _rk4(s, bc, wind_x, wind_z, drag_scale=1.0):
+    k1 = _derivative(s, bc, wind_x, wind_z, drag_scale)
+    k2 = _derivative(_plus(s, k1, DT/2), bc, wind_x, wind_z, drag_scale)
+    k3 = _derivative(_plus(s, k2, DT/2), bc, wind_x, wind_z, drag_scale)
+    k4 = _derivative(_plus(s, k3, DT), bc, wind_x, wind_z, drag_scale)
     return tuple(a + DT*(b+2*c+2*d+e)/6
                  for a,b,c,d,e in zip(s,k1,k2,k3,k4))
 
@@ -82,11 +84,15 @@ def _integrate(shot, elevation, distances):
     s = (0.0, -shot.height_over_bore_mm/1000, 0.0,
          shot.muzzle_velocity_mps*math.cos(elevation),
          shot.muzzle_velocity_mps*math.sin(elevation), 0.0)
-    wind = shot.wind_mps*math.sin(math.radians(shot.wind_angle_deg))
+    # Angle is the direction wind comes FROM: 0° headwind, 90° crosswind,
+    # 180° tailwind, 270° crosswind from the opposite side.
+    wind_angle = math.radians(shot.wind_angle_deg)
+    wind_x = -shot.wind_mps * math.cos(wind_angle)
+    wind_z = -shot.wind_mps * math.sin(wind_angle)
     targets, result, index, t = sorted(set(distances)), {}, 0, 0.0
     prev = (s[0],s[1],s[2],t,math.sqrt(s[3]**2+s[4]**2+s[5]**2))
     while s[0] < targets[-1]+1 and s[3] > 1 and t < 30:
-        s = _rk4(s, shot.ballistic_coefficient, wind, shot.drag_scale)
+        s = _rk4(s, shot.ballistic_coefficient, wind_x, wind_z, shot.drag_scale)
         t += DT
         speed = math.sqrt(s[3]**2+s[4]**2+s[5]**2)
         cur = (s[0],s[1],s[2],t,speed)
@@ -113,7 +119,7 @@ def velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m, dr
     state = previous
     while state[0] < distance_m and state[3] > 1:
         previous = state
-        state = _rk4(state, ballistic_coefficient, 0.0, drag_scale)
+        state = _rk4(state, ballistic_coefficient, 0.0, 0.0, drag_scale)
 
     # A shot that falls below the model's minimum forward speed before the
     # requested range has no useful velocity at that range.
