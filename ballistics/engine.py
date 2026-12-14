@@ -102,16 +102,28 @@ def _integrate(shot, elevation, distances):
 
 
 def velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m, drag_scale=1.0):
-    """Return modeled projectile speed at a measured downrange distance."""
+    """Return modeled projectile speed interpolated at the exact downrange distance."""
     values = (muzzle_velocity_mps, ballistic_coefficient, distance_m, drag_scale)
     if not all(math.isfinite(v) for v in values):
         raise ValueError("Calibration inputs must be finite.")
     if min(values) <= 0:
         raise ValueError("Calibration inputs must be positive.")
-    state = (0.0, 0.0, 0.0, muzzle_velocity_mps, 0.0, 0.0)
+
+    previous = (0.0, 0.0, 0.0, muzzle_velocity_mps, 0.0, 0.0)
+    state = previous
     while state[0] < distance_m and state[3] > 1:
+        previous = state
         state = _rk4(state, ballistic_coefficient, 0.0, drag_scale)
-    return math.sqrt(state[3]**2 + state[4]**2 + state[5]**2)
+
+    # A shot that falls below the model's minimum forward speed before the
+    # requested range has no useful velocity at that range.
+    if state[0] < distance_m:
+        return 0.0
+
+    dx = state[0] - previous[0]
+    fraction = (distance_m - previous[0]) / dx if dx > 0 else 0.0
+    at_range = tuple(a + (b - a) * fraction for a, b in zip(previous, state))
+    return math.sqrt(at_range[3]**2 + at_range[4]**2 + at_range[5]**2)
 
 
 def calibrate_drag_scale(muzzle_velocity_mps, ballistic_coefficient, distance_m, measured_velocity_mps):
