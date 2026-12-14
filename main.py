@@ -21,7 +21,8 @@ BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 
 def _prepare_user_data_directory():
-    preferred=Path(os.environ.get("APPDATA",str(Path.home())))/"TarkovBallisticTracker"
+    appdata=os.environ.get("APPDATA") or str(Path.home())
+    preferred=Path(appdata)/"TarkovBallisticTracker"
     candidates=[preferred,Path.home()/"TarkovBallisticTracker",
                 Path(tempfile.gettempdir())/"TarkovBallisticTracker"]
     attempted=set()
