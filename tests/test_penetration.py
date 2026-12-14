@@ -62,6 +62,10 @@ class PenetrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             calculate_armor_interaction(40, 50, 7, 100)
 
+    def test_fractional_armor_class_rejected(self):
+        with self.assertRaisesRegex(ValueError, "whole number"):
+            calculate_armor_interaction(40, 50, 5.5, 100)
+
 
 if __name__ == "__main__":
     unittest.main()
