@@ -2,33 +2,38 @@
 from __future__ import annotations
 
 import json
-import urllib.request
+import os
+import tempfile
 import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 API_BASE = "https://json.tarkov.dev"
+CACHE_TTL_SECONDS = 12 * 60 * 60
+REQUEST_TIMEOUT_SECONDS = 20
+REQUEST_ATTEMPTS = 2
 
 
 def _request_json(url):
-    """Fetch a Tarkov.dev JSON feed with a short retry for transient CDN failures."""
+    """Fetch a Tarkov.dev JSON feed with bounded retries and timeouts."""
     last_error = None
-    for attempt in range(3):
+    for attempt in range(REQUEST_ATTEMPTS):
         try:
             request = urllib.request.Request(url, headers={
                 "User-Agent": "TarkovBallisticTracker/1.1",
                 "Accept": "application/json",
             })
-            with urllib.request.urlopen(request, timeout=45) as response:
+            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
                 payload = json.loads(response.read().decode("utf-8"))
             if not isinstance(payload, (dict, list)):
                 raise ValueError(f"Unexpected JSON payload from {url}")
             return payload
         except Exception as exc:
             last_error = exc
-            if attempt < 2:
-                time.sleep(1.5 * (attempt + 1))
-    raise RuntimeError(f"Could not download {url} after 3 attempts: {last_error}") from last_error
+            if attempt + 1 < REQUEST_ATTEMPTS:
+                time.sleep(1.0 * (attempt + 1))
+    raise RuntimeError(f"Could not download {url} after {REQUEST_ATTEMPTS} attempts: {last_error}") from last_error
 
 
 def _data_mapping(payload):
@@ -61,26 +66,71 @@ def _items_from_payload(payload, translations=None):
     for raw in values:
         if not isinstance(raw, dict) or not raw.get("id"):
             continue
-        item = _translate(raw, translations)
-        # The API sometimes represents relation lists as IDs. Keep the original
-        # IDs intact; compatibility is determined from the slot filters.
-        items.append(item)
+        items.append(_translate(raw, translations))
     return items
 
 
+def _read_cache(cache_path):
+    try:
+        payload = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    items = payload.get("items") if isinstance(payload, dict) else None
+    if not isinstance(items, list) or not items:
+        return None
+    fetched_at = payload.get("fetched_at")
+    try:
+        fetched = datetime.fromisoformat(str(fetched_at).replace("Z", "+00:00"))
+        if fetched.tzinfo is None:
+            fetched = fetched.replace(tzinfo=timezone.utc)
+        age = max(0.0, (datetime.now(timezone.utc) - fetched.astimezone(timezone.utc)).total_seconds())
+        fresh = age <= CACHE_TTL_SECONDS
+    except (TypeError, ValueError, OverflowError):
+        fetched_at, fresh = None, False
+    return {"items": items, "fetched_at": fetched_at, "fresh": fresh}
+
+
+def _annotate_cache(items, fetched_at, stale):
+    annotated = []
+    for raw in items:
+        item = dict(raw)
+        item["_cache_stale"] = bool(stale)
+        item["_cache_fetched_at"] = fetched_at
+        annotated.append(item)
+    return annotated
+
+
+def _write_cache(cache_path, game_mode, items, fetched_at):
+    payload = {
+        "game_mode": game_mode,
+        "fetched_at": fetched_at,
+        "items": items,
+    }
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=str(cache_path.parent),
+            prefix=cache_path.name + ".", suffix=".tmp", delete=False
+        ) as handle:
+            temporary_path = Path(handle.name)
+            json.dump(payload, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        temporary_path.replace(cache_path)
+    finally:
+        if temporary_path is not None and temporary_path.exists():
+            temporary_path.unlink()
+
+
 def load_parts(cache_path: Path, game_mode: str = "PVP", refresh: bool = False):
-    """Load item records with English names, using a local cache."""
+    """Load game items, refresh cache older than 12 hours, and flag stale fallback."""
     cache_path = Path(cache_path)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     mode = "pve" if str(game_mode).upper() == "PVE" else "regular"
-    if not refresh and cache_path.exists():
-        try:
-            payload = json.loads(cache_path.read_text(encoding="utf-8"))
-            cached_items = payload.get("items") if isinstance(payload, dict) else None
-            if isinstance(cached_items, list) and cached_items:
-                return cached_items
-        except (OSError, json.JSONDecodeError):
-            pass
+    cached = _read_cache(cache_path)
+    if not refresh and cached and cached["fresh"]:
+        return _annotate_cache(cached["items"], cached["fetched_at"], False)
 
     try:
         raw_items = _request_json(f"{API_BASE}/{mode}/items")
@@ -89,23 +139,13 @@ def load_parts(cache_path: Path, game_mode: str = "PVP", refresh: bool = False):
         items = _items_from_payload(raw_items, translations)
         if not items:
             raise ValueError("Tarkov.dev returned no usable item records; response shape may have changed.")
+        fetched_at = datetime.now(timezone.utc).isoformat()
+        _write_cache(cache_path, mode, items, fetched_at)
+        return _annotate_cache(items, fetched_at, False)
     except Exception as exc:
-        # Preserve a previously downloaded cache if a forced refresh is interrupted.
-        if cache_path.exists():
-            try:
-                cached = json.loads(cache_path.read_text(encoding="utf-8"))
-                cached_items = cached.get("items") if isinstance(cached, dict) else None
-                if isinstance(cached_items, list) and cached_items:
-                    return cached_items
-            except (OSError, json.JSONDecodeError):
-                pass
+        if cached:
+            return _annotate_cache(cached["items"], cached["fetched_at"], True)
         raise RuntimeError(f"Game data download failed ({type(exc).__name__}): {exc}") from exc
-    cache_path.write_text(json.dumps({
-        "game_mode": mode,
-        "fetched_at": datetime.now(timezone.utc).isoformat(),
-        "items": items,
-    }), encoding="utf-8")
-    return items
 
 
 def _id(value):
@@ -151,12 +191,9 @@ def slot_items(slot, items):
             continue
         if categories & excluded_categories:
             continue
-        item_match = candidate_id in allowed_items
-        category_match = bool(categories & allowed_categories)
-        if item_match or category_match:
+        if candidate_id in allowed_items or categories & allowed_categories:
             result.append(candidate)
     return sorted(result, key=lambda item: str(item.get("name") or item.get("shortName") or "").casefold())
-
 
 
 def weapon_items(items):
