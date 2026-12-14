@@ -582,13 +582,16 @@ class Window(QMainWindow):
             slot_path=f"{path}/{slot_id}" if path else slot_id
             by_id={item_id(part):part for part in self.parts if item_id(part)}
             selected_items=[
-                by_id[selected_id] for selected_path,selected_id in self.attachment_selections.items()
+                (by_id[selected_id],selected_path.rsplit("/",1)[-1])
+                for selected_path,selected_id in self.attachment_selections.items()
                 if selected_path != slot_path
                 and not selected_path.startswith(slot_path+"/")
                 and not slot_path.startswith(selected_path+"/")
                 and selected_id in by_id
             ]
-            candidates=filter_conflicting_items(slot_items(slot,self.parts),selected_items)
+            candidates=filter_conflicting_items(
+                slot_items(slot,self.parts),selected_items,slot_id
+            )
             combo=QComboBox(); combo.setMinimumWidth(260); combo.setEditable(True)
             combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
             combo.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -635,7 +638,10 @@ class Window(QMainWindow):
                 if (key.startswith(accepted_path+"/")
                         or accepted_path.startswith(key+"/")):
                     continue
-                if item_conflicts(candidate,accepted_item):
+                if item_conflicts(
+                    candidate,accepted_item,key.rsplit("/",1)[-1],
+                    accepted_path.rsplit("/",1)[-1]
+                ):
                     conflict=(accepted_path,accepted_item)
                     break
             if conflict:
