@@ -154,9 +154,14 @@ class LayeredArmorTests(unittest.TestCase):
         second=simulate_shot_outcomes_monte_carlo(**kwargs)
         self.assertEqual(first,second)
         self.assertEqual(first.shots_simulated,10000)
-        self.assertEqual(first.all_layer_pass_count+first.blocked_count,10000)
-        self.assertEqual(first.uncovered_count+first.blocked_count+
-                         (first.all_layer_pass_count-first.uncovered_count),10000)
+        self.assertEqual(
+            first.all_layer_pass_count+first.blocked_count+first.uncovered_count,
+            10000,
+        )
+        self.assertAlmostEqual(
+            first.all_layer_pass_rate_pct,
+            first.all_layer_pass_count/10000*100,
+        )
         self.assertLessEqual(first.damage_percentiles[0],first.damage_percentiles[1])
         self.assertLessEqual(first.damage_percentiles[1],first.damage_percentiles[2])
         self.assertIsNotNone(first.fragmented_shot_count)
@@ -170,8 +175,9 @@ class LayeredArmorTests(unittest.TestCase):
             35,50,[layer],simulations=10000,coverage_pct=0,seed=11
         )
         self.assertEqual(result.uncovered_count,10000)
-        self.assertEqual(result.all_layer_pass_count,10000)
+        self.assertEqual(result.all_layer_pass_count,0)
         self.assertEqual(result.blocked_count,0)
+        self.assertEqual(result.all_layer_pass_rate_pct,0)
         self.assertEqual(result.mean_damage_per_shot,50)
         self.assertEqual(result.damage_percentiles,(50,50,50))
 
