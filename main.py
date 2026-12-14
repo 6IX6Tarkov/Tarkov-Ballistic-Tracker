@@ -8,6 +8,7 @@ from PySide6.QtWidgets import *
 from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers
 from ballistics.compatibility import load_parts, weapon_items, attachment_slots, slot_items, item_id
 from ballistics.build_stats import calculate_build_stats
+from ballistics.geometry import calculate_height_over_bore
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
@@ -82,10 +83,10 @@ class Window(QMainWindow):
         self.weapon_name=QComboBox(); self.weapon_name.setMinimumWidth(230); self.weapon_name.setEditable(True); self.weapon_name.setInsertPolicy(QComboBox.InsertPolicy.NoInsert); self.weapon_name.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); self.weapon_name.completer().setFilterMode(Qt.MatchFlag.MatchContains); self.weapon_name.addItem("Refresh game data to load weapons", None)
         self.weapon_name.currentIndexChanged.connect(self.weapon_changed)
         self.barrel_length=QSpinBox(); self.barrel_length.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_length.setRange(0,1000); self.barrel_length.setSuffix(" mm")
-        self.muzzle_device=QLineEdit(); self.muzzle_device.setPlaceholderText("Enter muzzle device / suppressor")
-        self.scope_name=QLineEdit(); self.scope_name.setPlaceholderText("Enter optic / scope")
+        self.muzzle_device=QLineEdit(); self.muzzle_device.setPlaceholderText("Select a muzzle device below"); self.muzzle_device.setReadOnly(True)
+        self.scope_name=QLineEdit(); self.scope_name.setPlaceholderText("Select a scope / optic below"); self.scope_name.setReadOnly(True)
         self.ring_height=QDoubleSpinBox(); self.ring_height.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.ring_height.setRange(0,100); self.ring_height.setDecimals(1); self.ring_height.setSuffix(" mm"); self.ring_height.setValue(10)
-        self.scope_tube=QDoubleSpinBox(); self.scope_tube.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.scope_tube.setRange(0,60); self.scope_tube.setDecimals(1); self.scope_tube.setSuffix(" mm"); self.scope_tube.setValue(30)
+        self.scope_tube=QComboBox(); self.scope_tube.addItem("1 inch (25.4 mm)",25.4); self.scope_tube.addItem("30 mm",30.0); self.scope_tube.addItem("34 mm",34.0); self.scope_tube.addItem("35 mm",35.0); self.scope_tube.setCurrentIndex(1)
         self.rail_bore=QDoubleSpinBox(); self.rail_bore.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.rail_bore.setRange(0,150); self.rail_bore.setDecimals(1); self.rail_bore.setSuffix(" mm"); self.rail_bore.setValue(25)
         self.hob.setReadOnly(True); self.hob.setToolTip("Calculated from weapon rail-to-bore height + ring height + half the scope tube diameter.")
         self.barrel_mod=QDoubleSpinBox(); self.barrel_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_mod.setRange(-99,100); self.barrel_mod.setDecimals(2); self.barrel_mod.setSuffix(" %")
@@ -96,13 +97,14 @@ class Window(QMainWindow):
         refresh_parts_button=QPushButton("↻ Refresh compatible parts")
         refresh_parts_button.clicked.connect(lambda: self.refresh_parts(refresh=True))
         w.addRow("Game mode",self.game_mode); w.addRow(refresh_parts_button)
-        for label,widget in [("Gun / weapon",self.weapon_name),("Barrel length",self.barrel_length),("Muzzle device",self.muzzle_device),("Scope / optic",self.scope_name),("Ring height (rail to scope center)",self.ring_height),("Scope tube diameter",self.scope_tube),("Weapon rail to bore center",self.rail_bore),("Calculated height over bore",self.hob),("Barrel velocity modifier",self.barrel_mod),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
+        for label,widget in [("Gun / weapon",self.weapon_name),("Barrel length",self.barrel_length),("Muzzle device",self.muzzle_device),("Scope / optic",self.scope_name),("Ring height (rail to scope center)",self.ring_height),("Scope tube / ring size",self.scope_tube),("Weapon rail to bore center",self.rail_bore),("Calculated height over bore",self.hob),("Barrel velocity modifier",self.barrel_mod),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
         self.attachment_box=QGroupBox("COMPATIBLE ATTACHMENTS"); self.attachment_form=QFormLayout(self.attachment_box)
         w.addRow(self.attachment_box)
         for control in (self.vel,self.barrel_mod,self.muzzle_mod,self.weapon_mod):
             control.valueChanged.connect(self.update_effective_velocity)
-        for control in (self.ring_height,self.scope_tube,self.rail_bore):
-            control.valueChanged.connect(self.update_height_over_bore)
+        self.ring_height.valueChanged.connect(self.update_height_over_bore)
+        self.rail_bore.valueChanged.connect(self.update_height_over_bore)
+        self.scope_tube.currentIndexChanged.connect(self.update_height_over_bore)
         self.update_height_over_bore()
         grid.addWidget(weapon,0,1)
         env=QGroupBox("RANGE & ENVIRONMENT"); f=QFormLayout(env)
@@ -223,9 +225,25 @@ class Window(QMainWindow):
         show("horizontal_recoil",lambda v,signed=False:f"{v:+.1f}" if signed else f"{v:.1f}")
         show("weight",lambda v,signed=False:f"{v:+.3f} kg" if signed else f"{v:.3f} kg")
         show("accuracy_modifier",lambda v,signed=False:f"{(v*100 if abs(v)<=1 else v):+.2f}%" if signed else f"{(v*100 if abs(v)<=1 else v):.2f}%")
+        muzzle_lines = []
+        for path, part_id in self.attachment_selections.items():
+            if not any(token in path.casefold() for token in ("muzzle", "suppressor", "brake", "compensator")):
+                continue
+            part = by_id.get(part_id)
+            if not part:
+                continue
+            part_name = part.get("name") or part.get("shortName") or part.get("id")
+            detail = next((entry for entry in stats["part_breakdown"] if entry["name"] == part_name), {})
+            muzzle_lines.append(
+                f"{part_name}: Ergo {detail.get('ergonomics', 0):+.1f} | "
+                f"Recoil {detail.get('recoil', 0) * 100:+.1f}% | "
+                f"Accuracy {detail.get('accuracy', 0) * 100:+.2f}%"
+            )
+        muzzle_note = "   •   ".join(muzzle_lines) if muzzle_lines else "No muzzle device selected."
         self.build_stats_note.setText(
-            f"{stats['selected_parts']} selected attachment(s). Recoil applies the combined attachment modifier to the weapon's base vertical and horizontal values. "
-            "Raid skills, armour penalties, durability and other player effects are not included."
+            f"{stats['selected_parts']} installed part(s). Combined attachment recoil modifier: "
+            f"{stats['recoil_modifier'] * 100:+.1f}%. {muzzle_note} "
+            "Tarkov.dev modifiers are used; player skills, armour penalties and durability are excluded."
         )
 
     def rebuild_attachment_slots(self):
@@ -282,15 +300,37 @@ class Window(QMainWindow):
                 self.attachment_selections.pop(key,None)
         if selected:
             self.attachment_selections[path]=item_id(selected)
+        self._sync_named_equipment()
         QTimer.singleShot(0,self.rebuild_attachment_slots)
         QTimer.singleShot(0,self.refresh_build_stats)
 
+    def _sync_named_equipment(self):
+        by_id = {item_id(part): part for part in self.parts if item_id(part)}
+        muzzle, optics = [], []
+        for path, selected_id in self.attachment_selections.items():
+            part = by_id.get(selected_id)
+            if not part:
+                continue
+            slot_name = path.casefold()
+            props = part.get("properties") or {}
+            if any(token in slot_name for token in ("muzzle", "suppressor", "brake", "compensator")):
+                muzzle.append(part.get("name") or part.get("shortName") or "")
+            if (any(token in slot_name for token in ("scope", "optic", "sight")) or
+                    props.get("sightModes") is not None or props.get("zoomLevels") is not None):
+                optics.append(part.get("name") or part.get("shortName") or "")
+        self.muzzle_device.setText(" / ".join(filter(None, muzzle)))
+        self.scope_name.setText(" / ".join(filter(None, optics)))
+
     def update_height_over_bore(self,*_):
-        # HOB is the vertical distance from bore centerline to optic centerline.
-        # Tarkov.dev does not publish physical rail-to-bore dimensions, so that
-        # weapon-specific measurement remains an explicit input rather than a guess.
-        calculated=self.rail_bore.value()+self.ring_height.value()+self.scope_tube.value()/2
-        self.hob.setValue(calculated)
+        # Rail-to-bore + ring height + half the scope tube diameter.
+        # Tarkov.dev does not publish physical rail-to-bore dimensions.
+        try:
+            calculated = calculate_height_over_bore(
+                self.rail_bore.value(), self.ring_height.value(), self.scope_tube.currentData()
+            )
+            self.hob.setValue(calculated)
+        except (TypeError, ValueError):
+            self.hob.setValue(0)
 
     def update_effective_velocity(self,*_):
         try:
