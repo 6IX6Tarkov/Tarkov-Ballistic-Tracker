@@ -98,12 +98,13 @@ def _read_cache(cache_path):
     return {"items": items, "fetched_at": fetched_at, "fresh": fresh}
 
 
-def _annotate_cache(items, fetched_at, stale):
+def _annotate_cache(items, fetched_at, stale, cache_warning=None):
     annotated = []
     for raw in items:
         item = dict(raw)
         item["_cache_stale"] = bool(stale)
         item["_cache_fetched_at"] = fetched_at
+        item["_cache_warning"] = cache_warning
         annotated.append(item)
     return annotated
 
@@ -148,8 +149,13 @@ def load_parts(cache_path: Path, game_mode: str = "PVP", refresh: bool = False):
         if not items:
             raise ValueError("Tarkov.dev returned no usable item records; response shape may have changed.")
         fetched_at = datetime.now(timezone.utc).isoformat()
-        _write_cache(cache_path, mode, items, fetched_at)
-        return _annotate_cache(items, fetched_at, False)
+        try:
+            _write_cache(cache_path, mode, items, fetched_at)
+            cache_warning = None
+        except (OSError, TypeError, ValueError) as cache_exc:
+            # Fresh API data remains usable even when local persistence fails.
+            cache_warning = f"{type(cache_exc).__name__}: {cache_exc}"
+        return _annotate_cache(items, fetched_at, False, cache_warning)
     except Exception as exc:
         if cached:
             return _annotate_cache(cached["items"], cached["fetched_at"], True)
