@@ -13,6 +13,10 @@ class CalibrationMetadataTests(unittest.TestCase):
         self.assertEqual(resolve_drag_calibration(record,.35),(2.4,2.6,True))
         self.assertEqual(resolve_drag_calibration(record,.4),(1.0,2.0,False))
 
+    def test_drag_scale_outside_fit_bounds_is_stale(self):
+        record={"scale":101,"drag_velocity_exponent":2.0,"ballistic_coefficient":.35}
+        self.assertEqual(resolve_drag_calibration(record,.35),(1.0,2.0,False))
+
     def test_legacy_drag_scale_without_metadata_is_stale(self):
         self.assertEqual(resolve_drag_calibration(2.4,.35),(1.0,2.0,False))
 
