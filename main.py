@@ -1,5 +1,5 @@
 """Single-page PySide6 desktop ballistic tracker."""
-import csv, json, sys, os, shutil
+import json, sys, os, shutil
 from pathlib import Path
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -44,6 +44,19 @@ class Window(QMainWindow):
         QGroupBox{border:1px solid #2b3948;border-radius:8px;margin-top:12px;padding:12px;font-weight:600}
         QGroupBox::title{subcontrol-origin:margin;left:12px;padding:0 5px;color:#e4b45f}
         QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit{background:#151f2a;border:1px solid #354657;border-radius:5px;padding:6px}
+        QSpinBox,QDoubleSpinBox{padding-right:38px;min-height:30px}
+        QSpinBox::up-button,QDoubleSpinBox::up-button{
+            subcontrol-origin:border;subcontrol-position:top right;width:34px;
+            background:#d49a45;border-left:1px solid #f0c477;border-top-right-radius:4px;
+        }
+        QSpinBox::down-button,QDoubleSpinBox::down-button{
+            subcontrol-origin:border;subcontrol-position:bottom right;width:34px;
+            background:#344b5e;border-left:1px solid #526d82;border-bottom-right-radius:4px;
+        }
+        QSpinBox::up-button:hover,QDoubleSpinBox::up-button:hover{background:#f0b85d}
+        QSpinBox::down-button:hover,QDoubleSpinBox::down-button:hover{background:#49677f}
+        QSpinBox::up-button:pressed,QDoubleSpinBox::up-button:pressed{background:#b77b2e}
+        QSpinBox::down-button:pressed,QDoubleSpinBox::down-button:pressed{background:#263b4c}
         QPushButton{background:#263746;border:1px solid #42596b;border-radius:5px;padding:8px 12px}
         QPushButton#go{background:#a87532;color:#101820;font-weight:700}
         QTableWidget{background:#111923;alternate-background-color:#17222e;gridline-color:#2b3948}
@@ -59,23 +72,20 @@ class Window(QMainWindow):
         ammo=QGroupBox("AMMUNITION DATABASE"); a=QFormLayout(ammo); self.round=QComboBox(); self.round.currentIndexChanged.connect(self.ammo_changed); self.ammo_note=QLabel(); self.ammo_note.setWordWrap(True)
         add=QPushButton("＋ Add round"); add.clicked.connect(self.add_round); a.addRow("Cartridge",self.round); a.addRow(self.ammo_note); a.addRow(add); grid.addWidget(ammo,0,0)
         weapon=QGroupBox("WEAPON & ZERO"); w=QFormLayout(weapon)
-        self.vel=QDoubleSpinBox(); self.vel.setRange(1,2000); self.vel.setSuffix(" m/s"); self.vel.setDecimals(1)
-        self.bc=QDoubleSpinBox(); self.bc.setRange(.05,2); self.bc.setDecimals(3)
-        self.hob=QDoubleSpinBox(); self.hob.setRange(0,150); self.hob.setSuffix(" mm"); self.hob.setValue(35)
-        self.zero=QSpinBox(); self.zero.setRange(25,2000); self.zero.setValue(100); self.zero.setSingleStep(25)
+        self.vel=QDoubleSpinBox(); self.vel.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.vel.setRange(1,2000); self.vel.setSuffix(" m/s"); self.vel.setDecimals(1)
+        self.bc=QDoubleSpinBox(); self.bc.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.bc.setRange(.05,2); self.bc.setDecimals(3)
+        self.hob=QDoubleSpinBox(); self.hob.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.hob.setRange(0,150); self.hob.setSuffix(" mm"); self.hob.setValue(35)
+        self.zero=QSpinBox(); self.zero.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.zero.setRange(25,2000); self.zero.setValue(100); self.zero.setSingleStep(25)
         for label,widget in [("Muzzle velocity",self.vel),("Ballistic coefficient",self.bc),("Height over bore",self.hob),("Zero distance",self.zero)]: w.addRow(label,widget)
         grid.addWidget(weapon,0,1)
         env=QGroupBox("RANGE & ENVIRONMENT"); f=QFormLayout(env)
-        self.maximum=QSpinBox(); self.maximum.setRange(100,2000); self.maximum.setValue(1000); self.maximum.setSingleStep(100)
+        self.maximum=QSpinBox(); self.maximum.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.maximum.setRange(100,2000); self.maximum.setValue(1000); self.maximum.setSingleStep(100)
         self.step=QComboBox(); self.step.addItems(["10","25","50","100"]); self.step.setCurrentText("25")
-        self.wind=QDoubleSpinBox(); self.wind.setRange(0,100); self.wind.setSuffix(" m/s"); self.wind.setDecimals(1)
-        self.wind_angle=QDoubleSpinBox(); self.wind_angle.setRange(0,360); self.wind_angle.setSuffix("°"); self.wind_angle.setValue(90)
+        self.wind=QDoubleSpinBox(); self.wind.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.wind.setRange(0,100); self.wind.setSuffix(" m/s"); self.wind.setDecimals(1)
+        self.wind_angle=QDoubleSpinBox(); self.wind_angle.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.wind_angle.setRange(0,360); self.wind_angle.setSuffix("°"); self.wind_angle.setValue(90)
         for label,widget in [("Maximum range",self.maximum),("Range interval",self.step),("Wind speed",self.wind),("Wind angle",self.wind_angle)]: f.addRow(label,widget)
         grid.addWidget(env,0,2); root.addLayout(grid)
-        actions=QHBoxLayout(); calc=QPushButton("CALCULATE DOPE"); calc.setObjectName("go"); calc.clicked.connect(self.calculate); actions.addWidget(calc)
-        exp=QPushButton("Export CSV"); exp.clicked.connect(self.export_csv); actions.addWidget(exp)
-        save=QPushButton("Save setup"); save.clicked.connect(self.save_setup); actions.addWidget(save)
-        load=QPushButton("Load setup"); load.clicked.connect(self.load_setup); actions.addWidget(load); actions.addStretch()
+        actions=QHBoxLayout(); calc=QPushButton("CALCULATE DOPE"); calc.setObjectName("go"); calc.clicked.connect(self.calculate); actions.addWidget(calc); actions.addStretch()
         self.unit=QComboBox(); self.unit.addItems(["MIL","MOA"]); self.unit.currentTextChanged.connect(self.fill_table); actions.addWidget(QLabel("Hold unit")); actions.addWidget(self.unit); root.addLayout(actions)
         cards=QHBoxLayout(); self.metrics=[]
         for caption in ["ZERO","MUZZLE VELOCITY","DROP AT MAX","WIND DRIFT"]:
@@ -104,8 +114,8 @@ class Window(QMainWindow):
     def add_round(self):
         d=QDialog(self); d.setWindowTitle("Add ammunition"); form=QFormLayout(d)
         name=QLineEdit(); caliber=QLineEdit(); vel=QDoubleSpinBox(); vel.setRange(0,2000); vel.setSuffix(" m/s")
-        bc=QDoubleSpinBox(); bc.setRange(.05,2); bc.setValue(.35); bc.setDecimals(3)
-        damage=QSpinBox(); damage.setRange(0,200); pen=QSpinBox(); pen.setRange(0,100)
+        bc=QDoubleSpinBox(); bc.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); bc.setRange(.05,2); bc.setValue(.35); bc.setDecimals(3)
+        damage=QSpinBox(); damage.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); damage.setRange(0,200); pen=QSpinBox(); pen.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); pen.setRange(0,100)
         for label,widget in [("Name",name),("Caliber",caliber),("Velocity (0 = unknown)",vel),("BC",bc),("Damage",damage),("Penetration",pen)]:form.addRow(label,widget)
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel); buttons.accepted.connect(d.accept); buttons.rejected.connect(d.reject); form.addRow(buttons)
         if d.exec()!=QDialog.DialogCode.Accepted:return
@@ -131,28 +141,6 @@ class Window(QMainWindow):
             for j,v in enumerate(vals):
                 item=QTableWidgetItem(str(v)); item.setTextAlignment(Qt.AlignmentFlag.AlignCenter); self.table.setItem(i,j,item)
         self.table.resizeColumnsToContents()
-    def export_csv(self):
-        if not self.rows:QMessageBox.information(self,"No data","Calculate first.");return
-        path,_=QFileDialog.getSaveFileName(self,"Export dope chart","dope.csv","CSV (*.csv)")
-        if path:
-            with open(path,"w",newline="",encoding="utf-8-sig") as f:
-                w=csv.writer(f);w.writerow(["range_m","drop_cm","hold_mil","hold_moa","wind_drift_cm","wind_mil","velocity_mps","flight_time_s"])
-                for r in self.rows:w.writerow([r.distance_m,r.drop_cm,r.hold_mil,r.hold_moa,r.wind_drift_cm,r.wind_mil,r.velocity_mps,r.flight_time_s])
-            self.status.setText("CSV EXPORTED")
-    def setup_data(self):
-        return {"ammo":self.round.currentText(),"velocity":self.vel.value(),"bc":self.bc.value(),"hob":self.hob.value(),"zero":self.zero.value(),"max":self.maximum.value(),"step":self.step.currentText(),"wind":self.wind.value(),"wind_angle":self.wind_angle.value(),"unit":self.unit.currentText()}
-    def save_setup(self):
-        path,_=QFileDialog.getSaveFileName(self,"Save setup","tarkov_setup.json","JSON (*.json)")
-        if path:Path(path).write_text(json.dumps(self.setup_data(),indent=2),encoding="utf-8")
-    def load_setup(self):
-        path,_=QFileDialog.getOpenFileName(self,"Load setup","","JSON (*.json)")
-        if not path:return
-        try:
-            d=json.loads(Path(path).read_text(encoding="utf-8"));self.refresh_ammo(d.get("ammo"))
-            for widget,key in [(self.vel,"velocity"),(self.bc,"bc"),(self.hob,"hob"),(self.zero,"zero"),(self.maximum,"max"),(self.wind,"wind"),(self.wind_angle,"wind_angle")]:
-                if key in d:widget.setValue(d[key])
-            self.step.setCurrentText(str(d.get("step","25")));self.unit.setCurrentText(d.get("unit","MIL"));self.calculate()
-        except (OSError,ValueError,KeyError,json.JSONDecodeError) as e:QMessageBox.warning(self,"Load failed",str(e))
 
 if __name__=="__main__":
     app=QApplication(sys.argv); win=Window(); win.show(); sys.exit(app.exec())
