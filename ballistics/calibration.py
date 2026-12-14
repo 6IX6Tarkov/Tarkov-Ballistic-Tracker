@@ -6,6 +6,8 @@ DEFAULT_DRAG_SCALE = 1.0
 DEFAULT_DRAG_VELOCITY_EXPONENT = 2.0
 DEFAULT_DAMAGE_FALLOFF_EXPONENT = .91
 DEFAULT_PENETRATION_FALLOFF_EXPONENT = .75
+DRAG_CALIBRATION_MODEL_VERSION = 2
+TERMINAL_CALIBRATION_MODEL_VERSION = 1
 
 
 def resolve_drag_calibration(record, ballistic_coefficient, muzzle_velocity_mps):
@@ -20,7 +22,8 @@ def resolve_drag_calibration(record, ballistic_coefficient, muzzle_velocity_mps)
         saved_bc = float(record["ballistic_coefficient"])
         saved_muzzle = float(record["muzzle_velocity_mps"])
         valid = (
-            math.isfinite(scale) and .001 <= scale <= 100.0
+            record.get("model_version") == DRAG_CALIBRATION_MODEL_VERSION
+            and math.isfinite(scale) and .001 <= scale <= 100.0
             and math.isfinite(exponent) and .5 <= exponent <= 4.0
             and math.isfinite(saved_bc) and saved_bc > 0
             and math.isfinite(ballistic_coefficient) and ballistic_coefficient > 0
@@ -43,6 +46,8 @@ def terminal_calibration_matches(
 ):
     """Check every model input that a saved terminal-stat fit depends on."""
     if not isinstance(record, dict):
+        return False
+    if record.get("model_version") != TERMINAL_CALIBRATION_MODEL_VERSION:
         return False
     try:
         (base_damage, base_penetration, ballistic_coefficient,
