@@ -206,3 +206,51 @@ def calculate_dope(shot):
             z*100,wind_angle*1000,velocity,t,energy,
             velocity/shot.muzzle_velocity_mps*100,damage,penetration))
     return rows
+
+
+def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient, measurements):
+    """Fit one drag multiplier to multiple (distance_m, measured_velocity_mps) pairs.
+
+    Uses least-squares velocity residuals and a bounded golden-section search
+    in log-scale space. At least two distinct downrange measurements are
+    required. This reduces single-range overfitting but cannot validate the
+    underlying drag-curve shape.
+    """
+    if not math.isfinite(muzzle_velocity_mps) or not math.isfinite(ballistic_coefficient):
+        raise ValueError("Muzzle velocity and ballistic coefficient must be finite.")
+    if muzzle_velocity_mps <= 0 or ballistic_coefficient <= 0:
+        raise ValueError("Muzzle velocity and ballistic coefficient must be positive.")
+    try:
+        samples = tuple((float(distance), float(velocity)) for distance, velocity in measurements)
+    except (TypeError, ValueError):
+        raise ValueError("Measurements must be (distance, velocity) pairs.")
+    if len(samples) < 2:
+        raise ValueError("At least two measured ranges are required.")
+    if any(not math.isfinite(d) or not math.isfinite(v) or d <= 0 or v <= 0
+           or v >= muzzle_velocity_mps for d, v in samples):
+        raise ValueError("Each range and measured velocity must be finite and positive; velocity must be below muzzle velocity.")
+    if len({d for d, _ in samples}) != len(samples):
+        raise ValueError("Measurement distances must be unique.")
+
+    low, high = math.log(.001), math.log(100.0)
+    ratio = (math.sqrt(5.0) - 1.0) / 2.0
+
+    def loss(log_scale):
+        scale = math.exp(log_scale)
+        return sum((velocity_at_range(muzzle_velocity_mps, ballistic_coefficient,
+                                      distance, scale) - measured) ** 2
+                   for distance, measured in samples)
+
+    x1 = high - ratio * (high - low)
+    x2 = low + ratio * (high - low)
+    f1, f2 = loss(x1), loss(x2)
+    for _ in range(64):
+        if f1 <= f2:
+            high, x2, f2 = x2, x1, f1
+            x1 = high - ratio * (high - low)
+            f1 = loss(x1)
+        else:
+            low, x1, f1 = x1, x2, f2
+            x2 = low + ratio * (high - low)
+            f2 = loss(x2)
+    return math.exp((low + high) / 2.0)
