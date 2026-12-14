@@ -542,7 +542,12 @@ class Window(QMainWindow):
             "ring_height_mm": self.ring_height.value(),
             "scope_tube_diameter_mm": self.scope_tube.currentData(),
         }
-        write_json_atomic(GEOMETRY_DB, self.weapon_geometry)
+        try:
+            write_json_atomic(GEOMETRY_DB, self.weapon_geometry)
+        except OSError as exc:
+            if hasattr(self,"status"):
+                self.status.setText("LOCAL GEOMETRY NOT SAVED")
+                self.status.setToolTip(f"Could not persist weapon geometry: {exc}")
 
     def refresh_build_stats(self):
         weapon=self.weapon_name.currentData()
@@ -761,7 +766,12 @@ class Window(QMainWindow):
         if not name.text().strip() or not caliber.text().strip():QMessageBox.warning(self,"Missing data","Name and caliber are required.");return
         if any(x["name"].casefold()==name.text().strip().casefold() for x in self.ammo):QMessageBox.warning(self,"Duplicate","That round already exists.");return
         self.user_ammo.append({"name":name.text().strip(),"caliber":caliber.text().strip(),"velocity_mps":vel.value() or None,"bc":bc.value(),"damage":damage.value() or None,"penetration":pen.value() or None,"source":"user entered; verify","data_status":"user"})
-        write_json_atomic(DB, {"note":"User-maintained fallback ammunition; live Tarkov.dev data takes precedence.","ammunition":self.user_ammo})
+        try:
+            write_json_atomic(DB, {"note":"User-maintained fallback ammunition; live Tarkov.dev data takes precedence.","ammunition":self.user_ammo})
+        except OSError as exc:
+            self.user_ammo.pop()
+            QMessageBox.warning(self,"Ammunition not saved",f"Could not write local ammunition data. Your new round was not added.\\n\\n{exc}")
+            return
         self.ammo=merge_ammunition(self.live_ammo,self.user_ammo)
         self.filtered_ammo=compatible_ammunition(self.weapon_name.currentData(),self.ammo)
         self.refresh_ammo(name.text().strip())
@@ -1016,7 +1026,9 @@ class Window(QMainWindow):
             end=self.rows[-1]
             for lab,val in zip(self.metrics,[f"{self.zero.value()} m",f"{final_velocity:.1f} m/s",f"{end.drop_cm:+.1f} cm",f"{end.wind_drift_cm:+.1f} cm"]):lab.setText(val)
             self.status.setText(f"CALCULATED • {len(self.rows)} POINTS")
-        except (ValueError,RuntimeError) as e:self.status.setText("CHECK INPUTS"); QMessageBox.warning(self,"Calculation unavailable",str(e))
+        except (ValueError,RuntimeError,TypeError,OverflowError,KeyError) as e:
+            self.status.setText("CHECK INPUTS")
+            QMessageBox.warning(self,"Calculation unavailable",f"{type(e).__name__}: {e}")
     def fill_table(self,*_):
         self.table.setRowCount(len(self.rows)); unit=self.unit.currentText()
         for i,r in enumerate(self.rows):
