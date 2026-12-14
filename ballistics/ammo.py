@@ -72,6 +72,20 @@ def merge_ammunition(live, user):
         if str(item.get("name") or "").casefold() in live_names:
             continue
         entry = dict(item)
+        # Persisted/manual records are untrusted input just like the live feed.
+        # Normalize numeric fields before the UI or ballistic engine sees them.
+        entry["velocity_mps"] = _positive_number(entry.get("velocity_mps"))
+        entry["bc"] = _positive_number(entry.get("bc"))
+        entry["damage"] = _nonnegative_number(entry.get("damage"))
+        entry["penetration"] = _nonnegative_number(entry.get("penetration"))
+        entry["armor_damage_pct"] = _nonnegative_number(entry.get("armor_damage_pct"))
+        entry["penetration_deviation"] = _nonnegative_number(entry.get("penetration_deviation"))
+        entry["penetration_chance"] = _probability(entry.get("penetration_chance"))
+        entry["ricochet_chance"] = _probability(entry.get("ricochet_chance"))
+        entry["fragmentation_chance"] = _probability(entry.get("fragmentation_chance"))
+        entry["projectile_count"] = _positive_integer(entry.get("projectile_count"))
+        entry["bullet_mass_g"] = _positive_number(entry.get("bullet_mass_g"))
+        entry["bullet_diameter_mm"] = _positive_number(entry.get("bullet_diameter_mm"))
         entry["data_status"] = "user"
         merged.append(entry)
     return sorted(merged, key=lambda entry: str(entry.get("name") or "").casefold())
