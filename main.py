@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
 from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale, calibrate_drag_scale_multi
-from ballistics.compatibility import load_parts, weapon_items, attachment_slots, slot_items, item_id
+from ballistics.compatibility import (load_parts, weapon_items, attachment_slots, slot_items, item_id, item_conflicts, filter_conflicting_items)
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
@@ -506,7 +506,15 @@ class Window(QMainWindow):
         for slot in attachment_slots(parent):
             slot_id=str(slot.get("id") or slot.get("nameId") or slot.get("name") or "slot")
             slot_path=f"{path}/{slot_id}" if path else slot_id
-            candidates=slot_items(slot,self.parts)
+            by_id={item_id(part):part for part in self.parts if item_id(part)}
+            selected_items=[
+                by_id[selected_id] for selected_path,selected_id in self.attachment_selections.items()
+                if selected_path != slot_path
+                and not selected_path.startswith(slot_path+"/")
+                and not slot_path.startswith(selected_path+"/")
+                and selected_id in by_id
+            ]
+            candidates=filter_conflicting_items(slot_items(slot,self.parts),selected_items)
             combo=QComboBox(); combo.setMinimumWidth(260); combo.setEditable(True)
             combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
             combo.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -537,6 +545,40 @@ class Window(QMainWindow):
                 self.attachment_selections.pop(key,None)
         if selected:
             self.attachment_selections[path]=item_id(selected)
+
+        # Keep the newly chosen part and remove older conflicting sibling/
+        # branch selections, including their dependent nested attachments.
+        by_id={item_id(part):part for part in self.parts if item_id(part)}
+        accepted=[]
+        remove=set()
+        for key,selected_id in list(self.attachment_selections.items()):
+            candidate=by_id.get(selected_id)
+            if not candidate:
+                remove.add(key)
+                continue
+            conflict=None
+            for accepted_path,accepted_item in accepted:
+                if (key.startswith(accepted_path+"/")
+                        or accepted_path.startswith(key+"/")):
+                    continue
+                if item_conflicts(candidate,accepted_item):
+                    conflict=(accepted_path,accepted_item)
+                    break
+            if conflict:
+                if key==path:
+                    old_path=conflict[0]
+                    remove.update(k for k in self.attachment_selections
+                                  if k==old_path or k.startswith(old_path+"/"))
+                    accepted=[entry for entry in accepted if entry[0]!=old_path]
+                    accepted.append((key,candidate))
+                else:
+                    remove.update(k for k in self.attachment_selections
+                                  if k==key or k.startswith(key+"/"))
+            else:
+                accepted.append((key,candidate))
+        for key in remove:
+            self.attachment_selections.pop(key,None)
+
         self._sync_named_equipment()
         QTimer.singleShot(0,self.rebuild_attachment_slots)
         QTimer.singleShot(0,self.refresh_build_stats)
