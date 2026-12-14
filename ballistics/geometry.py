@@ -28,20 +28,20 @@ def normalize_weapon_geometry(record):
     if not isinstance(record, dict):
         record = {}
 
-    def dimension(key, default):
+    def dimension(key, default, maximum):
         if isinstance(record.get(key), bool):
             return default
         try:
             value = float(record.get(key, default))
         except (TypeError, ValueError, OverflowError):
             return default
-        if not math.isfinite(value) or not 0 <= value <= 150:
+        if not math.isfinite(value) or not 0 <= value <= maximum:
             return default
         return value
 
-    rail = dimension("rail_to_bore_mm", 0.0)
-    ring = dimension("ring_height_mm", 10.0)
-    tube = dimension("scope_tube_diameter_mm", 30.0)
+    rail = dimension("rail_to_bore_mm", 0.0, 150.0)
+    ring = dimension("ring_height_mm", 10.0, 100.0)
+    tube = dimension("scope_tube_diameter_mm", 30.0, 40.0)
     supported_tubes = (25.4, 30.0, 34.0, 35.0)
     tube = min(supported_tubes, key=lambda size: abs(size - tube))
     return {
