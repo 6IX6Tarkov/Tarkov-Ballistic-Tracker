@@ -83,6 +83,14 @@ class CompatibilityTests(unittest.TestCase):
         )
         self.assertEqual([item["id"] for item in filtered], ["stock"])
 
+    def test_conflicting_slot_id_objects_are_normalized(self):
+        installed={"id":"mount","conflictingSlotIds":[{"id":"mod_scope"}]}
+        candidates=[{"id":"scope"},{"id":"grip"}]
+        filtered=filter_conflicting_items(
+            candidates,[(installed,"mod_mount")],candidate_slot_id="mod_scope"
+        )
+        self.assertEqual([item["id"] for item in filtered],["grip"])
+
     def test_items_payload_and_translation_dictionary_are_joined(self):
         payload = {"data": {"item-id": {"id": "item-id", "name": "item-id Name", "types": ["gun"]}}}
         items = _items_from_payload(payload, {"item-id Name": "Translated Rifle"})
