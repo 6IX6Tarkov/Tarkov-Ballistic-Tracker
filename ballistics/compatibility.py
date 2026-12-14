@@ -180,7 +180,12 @@ def _category_ids(item):
 
 def slot_items(slot, items):
     """Return only items explicitly permitted by a Tarkov.dev slot filter."""
-    filters = slot.get("filters") or {}
+    if not isinstance(slot, dict):
+        return []
+    filters = slot.get("filters")
+    if not isinstance(filters, dict):
+        return []
+    items = items if isinstance(items, list) else []
     allowed_items = {_id(value) for value in filters.get("allowedItems") or []}
     excluded_items = {_id(value) for value in filters.get("excludedItems") or []}
     allowed_categories = {_id(value) for value in filters.get("allowedCategories") or []}
@@ -242,16 +247,25 @@ def filter_conflicting_items(candidates, selected_items, candidate_slot_id=None)
 
 
 def weapon_items(items):
+    items = items if isinstance(items, list) else []
     return sorted(
-        [item for item in items if "gun" in (item.get("types") or [])],
+        [item for item in items if isinstance(item, dict)
+         and "gun" in (item.get("types") or [])],
         key=lambda item: str(item.get("name") or item.get("shortName") or "").casefold(),
     )
 
 
 def attachment_slots(item):
     properties = (item or {}).get("properties") or {}
+    if not isinstance(properties, dict):
+        return []
     slots = properties.get("slots") or []
-    return [slot for slot in slots if isinstance(slot, dict) and slot.get("filters") is not None]
+    if not isinstance(slots, list):
+        return []
+    return [
+        slot for slot in slots
+        if isinstance(slot, dict) and isinstance(slot.get("filters"), dict)
+    ]
 
 
 def item_id(item):
