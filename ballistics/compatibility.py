@@ -70,13 +70,15 @@ def _items_from_payload(payload, translations=None):
     return items
 
 
+def _reject_cache_constant(value):
+    raise ValueError(f"Non-standard JSON numeric constant: {value}")
+
+
 def _read_cache(cache_path):
     try:
         payload = json.loads(
             cache_path.read_text(encoding="utf-8"),
-            parse_constant=lambda value: (_ for _ in ()).throw(
-                ValueError(f"Non-standard JSON numeric constant: {value}")
-            ),
+            parse_constant=_reject_cache_constant,
         )
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
         return None
