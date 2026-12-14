@@ -1,11 +1,11 @@
 """Single-page PySide6 desktop ballistic tracker."""
-import sys, os, shutil
+import sys, os, shutil, math
 from pathlib import Path
 from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
-from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale, calibrate_drag_scale_multi, drag_fit_diagnostics
+from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale, calibrate_drag_scale_multi, drag_fit_diagnostics, calibrate_terminal_falloff_exponents, velocity_at_range)
 from ballistics.compatibility import (load_parts, weapon_items, attachment_slots, slot_items, item_id, item_conflicts, filter_conflicting_items)
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
@@ -23,6 +23,7 @@ DB=USER_DATA/"ammunition.json"
 PARTS_CACHE=USER_DATA/"weapon_parts.json"
 GEOMETRY_DB=USER_DATA/"weapon_geometry.json"
 CALIBRATION_DB=USER_DATA/"drag_calibration.json"
+TERMINAL_CALIBRATION_DB=USER_DATA/"terminal_calibration.json"
 if not DB.exists():
     shutil.copy2(BUNDLE_ROOT/"data"/"ammunition.json", DB)
 
@@ -57,6 +58,11 @@ class Window(QMainWindow):
         self.drag_calibrations=read_json(CALIBRATION_DB, {})
         if not isinstance(self.drag_calibrations, dict):
             self.drag_calibrations={}
+        self.terminal_calibrations=read_json(TERMINAL_CALIBRATION_DB, {})
+        if not isinstance(self.terminal_calibrations, dict):
+            self.terminal_calibrations={}
+        self.damage_falloff_exponent=.91
+        self.penetration_falloff_exponent=.75
         self.drag_scale=1.0; self.live_armor=[]
         self.weapon_geometry=read_json(GEOMETRY_DB, {})
         if not isinstance(self.weapon_geometry, dict):
@@ -155,6 +161,29 @@ class Window(QMainWindow):
         calibration_note.setWordWrap(True); calibration_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
         calibration_form.addRow(calibration_note)
         root.addWidget(calibration_box)
+        terminal_box=QGroupBox("IN-GAME DAMAGE / PENETRATION FALLOFF CALIBRATION")
+        terminal_form=QFormLayout(terminal_box)
+        self.terminal_calibration_points=QPlainTextEdit()
+        self.terminal_calibration_points.setPlaceholderText(
+            "One measured range, damage, penetration triple per line\n"
+            "100, 48, 26\n300, 44, 23\n500, 39, 20"
+        )
+        self.terminal_calibration_points.setMaximumHeight(88)
+        self.terminal_cal_status=QLabel("Default falloff exponents • damage 0.91 • penetration 0.75")
+        terminal_button=QPushButton("FIT TERMINAL FALLOFF TO IN-GAME MEASUREMENTS")
+        terminal_button.clicked.connect(self.calibrate_terminal_falloff)
+        terminal_form.addRow("Measured range, damage, penetration",self.terminal_calibration_points)
+        terminal_form.addRow(terminal_button)
+        terminal_form.addRow("Active per-ammunition fit",self.terminal_cal_status)
+        terminal_note=QLabel(
+            "Enter damage and penetration values measured at known ranges for the selected round. "
+            "The app converts each range to modeled impact velocity, then fits separate velocity-falloff "
+            "exponents. Use controlled tests and verified weapon/attachment velocity; this does not "
+            "discover BSG's formula automatically."
+        )
+        terminal_note.setWordWrap(True); terminal_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
+        terminal_form.addRow(terminal_note)
+        root.addWidget(terminal_box)
         armor_box=QGroupBox("ARMOR INTERACTION / COMMUNITY-DATAMINED REFERENCE")
         armor_form=QFormLayout(armor_box)
         self.body_hitbox=QComboBox(); self.body_hitbox.addItems(list(KNOWN_BODY_HITBOX_THRESHOLDS))
