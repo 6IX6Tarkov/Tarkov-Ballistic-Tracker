@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
-from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale, calibrate_drag_scale_multi
+from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale, calibrate_drag_scale_multi, drag_fit_diagnostics
 from ballistics.compatibility import (load_parts, weapon_items, attachment_slots, slot_items, item_id, item_conflicts, filter_conflicting_items)
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
@@ -659,14 +659,29 @@ class Window(QMainWindow):
                 scale=calibrate_drag_scale_multi(muzzle,self.bc.value(),measurements)
                 fit_label=f"{len(measurements)}-range fit"
             else:
+                measurements=[(self.calibration_distance.value(),self.calibration_velocity.value())]
                 scale=calibrate_drag_scale(muzzle,self.bc.value(),self.calibration_distance.value(),self.calibration_velocity.value())
                 fit_label="single-range fit"
+            diagnostics=drag_fit_diagnostics(muzzle,self.bc.value(),measurements,scale)
             key=str(x.get("id") or x.get("name") or "")
             if not key: raise ValueError("Selected ammunition has no stable identifier.")
             self.drag_calibrations[key]=scale
             write_json_atomic(CALIBRATION_DB, self.drag_calibrations)
             self.drag_scale=scale
-            self.drag_cal_status.setText(f"Calibrated • {fit_label} • drag scale {scale:.4f} • saved for {x.get('name','ammo')}")
+            self.drag_cal_status.setText(
+                f"Calibrated • {fit_label} • scale {scale:.4f} • "
+                f"RMSE {diagnostics['rmse_mps']:.2f} m/s • "
+                f"max error {diagnostics['max_absolute_error_mps']:.2f} m/s"
+            )
+            self.drag_cal_status.setToolTip(
+                "Residual = modeled minus measured velocity. " +
+                "; ".join(
+                    f"{distance:g} m: {residual:+.2f} m/s"
+                    for (distance, _measured), residual
+                    in zip(measurements, diagnostics["residuals_mps"])
+                ) +
+                (" A single-point fit cannot assess drag-curve shape." if len(measurements)==1 else "")
+            )
             self.status.setText("DRAG CALIBRATION SAVED")
             self.calculate()
         except (ValueError,OSError) as e:
