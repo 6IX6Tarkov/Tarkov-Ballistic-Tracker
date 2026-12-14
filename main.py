@@ -7,6 +7,7 @@ from PySide6.QtWidgets import *
 
 from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers
 from ballistics.compatibility import load_parts, weapon_items, attachment_slots, slot_items, item_id
+from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
 
@@ -41,7 +42,7 @@ class Plot(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle("Tarkov Ballistic Tracker"); self.resize(1420,940)
-        self.ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.rows=[]; self.parts=[]; self.attachment_selections={}
+        self.user_ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.live_ammo=[]; self.ammo=self.user_ammo; self.filtered_ammo=self.ammo; self.rows=[]; self.parts=[]; self.attachment_selections={}
         try:
             self.weapon_geometry=json.loads(GEOMETRY_DB.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -159,18 +160,37 @@ class Window(QMainWindow):
         note=QLabel("WEAPON SETUP: Record gun, barrel length, muzzle device and scope. Height over bore is calculated as weapon rail-to-bore height + ring height + half the scope tube diameter. Tarkov.dev does not publish reliable physical rail-to-bore dimensions, so enter that weapon-specific measurement; ring height is measured from rail surface to scope tube centerline. Barrel length and muzzle device do not independently determine HOB. Velocity modifiers remain separate manual inputs.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
         scroll.setWidget(page); self.setCentralWidget(scroll)
     def refresh_ammo(self,select=None):
+        previous=self.round.currentData() if self.round.count() else None
+        wanted=select or ((previous.get("id") or previous.get("name")) if previous else None)
         self.round.blockSignals(True); self.round.clear()
-        for x in self.ammo:self.round.addItem(x["name"],x)
-        if select:
-            i=self.round.findText(select)
-            if i>=0:self.round.setCurrentIndex(i)
+        for x in self.filtered_ammo:
+            self.round.addItem(x.get("name") or "Unnamed ammunition",x)
+        if wanted:
+            for i in range(self.round.count()):
+                candidate=self.round.itemData(i) or {}
+                if wanted in (candidate.get("id"),candidate.get("name")):
+                    self.round.setCurrentIndex(i); break
         self.round.blockSignals(False); self.ammo_changed()
     def ammo_changed(self,*_):
         x=self.round.currentData()
         if not x:return
-        if x.get("velocity_mps"):self.vel.setValue(float(x["velocity_mps"]))
-        self.bc.setValue(float(x.get("bc") or .35))
-        self.ammo_note.setText(f'{x.get("caliber","")} • Damage {x.get("damage") if x.get("damage") is not None else "unknown"} • Pen {x.get("penetration") if x.get("penetration") is not None else "unknown"} • {x.get("source","")}')
+        if x.get("velocity_mps") is not None:
+            self.vel.setValue(float(x["velocity_mps"]))
+        if x.get("bc") is not None:
+            self.bc.setValue(float(x["bc"]))
+            bc_note=f'BC {float(x["bc"]):.3f}'
+        else:
+            bc_note=f'BC not supplied • using editable model input {self.bc.value():.3f}'
+        extra=[]
+        if x.get("accuracy_modifier") is not None: extra.append(f'Acc {x["accuracy_modifier"]*100:+.1f}%')
+        if x.get("recoil_modifier") is not None: extra.append(f'Recoil {x["recoil_modifier"]*100:+.1f}%')
+        if x.get("bullet_mass_g") is not None: extra.append(f'{x["bullet_mass_g"]:.2f} g')
+        if x.get("bullet_diameter_mm") is not None: extra.append(f'{x["bullet_diameter_mm"]:.2f} mm')
+        self.ammo_note.setText(
+            f'{x.get("caliber","")} • Damage {x.get("damage") if x.get("damage") is not None else "unknown"} '
+            f'• Pen {x.get("penetration") if x.get("penetration") is not None else "unknown"} '
+            f'• {bc_note} • {" / ".join(extra)} • {x.get("source","")}'
+        )
         self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
         self.update_effective_velocity()
     def refresh_parts(self,refresh=False,show_message=True):
@@ -178,6 +198,10 @@ class Window(QMainWindow):
             mode=self.game_mode.currentText()
             cache=USER_DATA/f"weapon_parts_{mode.lower()}.json"
             self.parts=load_parts(cache,mode,refresh=refresh)
+            self.live_ammo=ammunition_items(self.parts)
+            self.ammo=merge_ammunition(self.live_ammo,self.user_ammo)
+            self.filtered_ammo=self.ammo
+            self.refresh_ammo()
             weapons=weapon_items(self.parts)
             self.weapon_name.blockSignals(True); self.weapon_name.clear()
             self.weapon_name.addItem("Select weapon",None)
@@ -201,6 +225,8 @@ class Window(QMainWindow):
     def weapon_changed(self,*_):
         self.save_active_weapon_geometry()
         weapon = self.weapon_name.currentData()
+        self.filtered_ammo = compatible_ammunition(weapon, self.ammo)
+        self.refresh_ammo()
         self.active_weapon_geometry_id = item_id(weapon) if weapon else None
         saved = self.weapon_geometry.get(self.active_weapon_geometry_id, {}) if self.active_weapon_geometry_id else {}
         self.rail_bore.setValue(float(saved.get("rail_to_bore_mm", 0) or 0))
@@ -377,8 +403,11 @@ class Window(QMainWindow):
         if d.exec()!=QDialog.DialogCode.Accepted:return
         if not name.text().strip() or not caliber.text().strip():QMessageBox.warning(self,"Missing data","Name and caliber are required.");return
         if any(x["name"].casefold()==name.text().strip().casefold() for x in self.ammo):QMessageBox.warning(self,"Duplicate","That round already exists.");return
-        self.ammo.append({"name":name.text().strip(),"caliber":caliber.text().strip(),"velocity_mps":vel.value() or None,"bc":bc.value(),"damage":damage.value() or None,"penetration":pen.value() or None,"source":"user entered; verify"})
-        DB.write_text(json.dumps({"note":"User-maintained reference data; verify current build.","ammunition":self.ammo},indent=2),encoding="utf-8"); self.refresh_ammo(name.text().strip())
+        self.user_ammo.append({"name":name.text().strip(),"caliber":caliber.text().strip(),"velocity_mps":vel.value() or None,"bc":bc.value(),"damage":damage.value() or None,"penetration":pen.value() or None,"source":"user entered; verify","data_status":"user"})
+        DB.write_text(json.dumps({"note":"User-maintained fallback ammunition; live Tarkov.dev data takes precedence.","ammunition":self.user_ammo},indent=2),encoding="utf-8")
+        self.ammo=merge_ammunition(self.live_ammo,self.user_ammo)
+        self.filtered_ammo=compatible_ammunition(self.weapon_name.currentData(),self.ammo)
+        self.refresh_ammo(name.text().strip())
     def calculate(self):
         try:
             x=self.round.currentData()
