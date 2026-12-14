@@ -43,6 +43,30 @@ class AmmunitionTests(unittest.TestCase):
         self.assertIsNone(result[0]["damage"])
         self.assertIsNone(result[0]["penetration"])
 
+    def test_probability_and_projectile_fields_are_validated(self):
+        result=ammunition_items([{
+            "id":"ammo-fields","name":"Buckshot","types":["ammo"],
+            "properties":{
+                "fragmentationChance":.12,"ricochetChance":1.1,
+                "penetrationChance":float("nan"),"penetrationPowerDeviation":-2,
+                "projectileCount":8.0,
+            },
+        }])[0]
+        self.assertEqual(result["fragmentation_chance"],.12)
+        self.assertIsNone(result["ricochet_chance"])
+        self.assertIsNone(result["penetration_chance"])
+        self.assertIsNone(result["penetration_deviation"])
+        self.assertEqual(result["projectile_count"],8)
+
+    def test_fractional_or_excessive_projectile_count_is_unknown(self):
+        for count in (2.5,0,101,float("inf")):
+            with self.subTest(count=count):
+                result=ammunition_items([{
+                    "id":"ammo","name":"Round","types":["ammo"],
+                    "properties":{"projectileCount":count},
+                }])[0]
+                self.assertIsNone(result["projectile_count"])
+
     def test_missing_velocity_and_bc_remain_unknown(self):
         result = ammunition_items([{
             "id": "ammo-2", "name": "Unknown Round", "types": ["ammo"],
