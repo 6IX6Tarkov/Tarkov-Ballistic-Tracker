@@ -422,9 +422,9 @@ class Window(QMainWindow):
                     rmse_note=f"Stored RMSE: {rmse:.2f} m/s." if math.isfinite(rmse) else "Stored RMSE is invalid."
                 except (TypeError,ValueError,OverflowError):
                     rmse_note="Residual statistics were not stored for this fit."
-                tooltip=f"Fit is active for the current ballistic coefficient. {rmse_note}"
+                tooltip=f"Fit is active for the current ballistic coefficient and effective muzzle velocity. {rmse_note}"
             elif record is not None:
-                status="Saved drag fit is stale • recalibrate for this BC"
+                status="Saved drag fit is stale • recalibrate for this ammo/build"
                 tooltip="This fit predates calibration metadata or was measured with a different ballistic coefficient or effective muzzle velocity. Default scale 1.000 is active."
             else:
                 status="Default drag curve • scale 1.000"
@@ -868,10 +868,14 @@ class Window(QMainWindow):
             ammo=self.round.currentData() if hasattr(self,"round") else None
             if ammo and not ammo.get("velocity_mps") and hasattr(self,"status"):
                 self.status.setText("MANUAL BASE VELOCITY • VERIFY INPUT")
+            if hasattr(self,"drag_cal_status"):
+                self.validate_active_drag_calibration()
             if hasattr(self,"terminal_cal_status"):
                 self.validate_active_terminal_calibration()
         except ValueError:
             self.final_velocity.setText("INVALID MODIFIERS")
+            if hasattr(self,"drag_cal_status"):
+                self.validate_active_drag_calibration()
             if hasattr(self,"terminal_cal_status"):
                 self.validate_active_terminal_calibration()
     def add_round(self):
