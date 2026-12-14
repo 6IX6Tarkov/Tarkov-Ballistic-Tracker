@@ -1,5 +1,5 @@
 import unittest
-from ballistics.layered_armor import calculate_layered_armor_interaction, simulate_repeated_hits
+from ballistics.layered_armor import (calculate_layered_armor_interaction, simulate_repeated_hits, simulate_repeated_hits_monte_carlo)
 
 
 class LayeredArmorTests(unittest.TestCase):
@@ -81,6 +81,41 @@ class LayeredArmorTests(unittest.TestCase):
         low, high = rows[0].penetration_chance_range_pct
         self.assertLessEqual(low, rows[0].penetration_chance_pct)
         self.assertGreaterEqual(high, rows[0].penetration_chance_pct)
+
+    def test_monte_carlo_is_reproducible_with_fixed_seed(self):
+        layer=dict(self.layer,max_durability=50)
+        first=simulate_repeated_hits_monte_carlo(
+            35,50,[layer],shots=5,simulations=300,seed=42
+        )
+        second=simulate_repeated_hits_monte_carlo(
+            35,50,[layer],shots=5,simulations=300,seed=42
+        )
+        self.assertEqual(first,second)
+        self.assertEqual(first.simulations,300)
+        self.assertEqual(first.shots_per_simulation,5)
+
+    def test_monte_carlo_uncovered_hits_bypass_armor(self):
+        layer=dict(self.layer,max_durability=50)
+        result=simulate_repeated_hits_monte_carlo(
+            35,50,[layer],shots=4,simulations=100,coverage_pct=0,seed=7
+        )
+        self.assertAlmostEqual(result.mean_damage_per_shot,50)
+        self.assertEqual(result.total_damage_percentiles,(200,200,200))
+        self.assertEqual(result.full_penetration_rate_pct,100)
+        self.assertEqual(result.mean_final_durability_pct,(100,))
+
+    def test_monte_carlo_samples_penetration_and_degrades_armor(self):
+        layer=dict(self.layer,max_durability=50)
+        result=simulate_repeated_hits_monte_carlo(
+            0,50,[layer],shots=5,simulations=300,blunt_damage_pct=20,seed=3
+        )
+        self.assertEqual(result.full_penetration_rate_pct,0)
+        self.assertAlmostEqual(result.mean_damage_per_shot,10)
+        self.assertLess(result.mean_final_durability_pct[0],100)
+
+    def test_monte_carlo_requires_verified_layer_durability(self):
+        with self.assertRaisesRegex(ValueError,"maximum durability"):
+            simulate_repeated_hits_monte_carlo(35,50,[self.layer],simulations=10)
 
     def test_invalid_coverage_rejected(self):
         with self.assertRaises(ValueError):
