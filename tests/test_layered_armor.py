@@ -93,6 +93,9 @@ class LayeredArmorTests(unittest.TestCase):
         self.assertEqual(first,second)
         self.assertEqual(first.simulations,300)
         self.assertEqual(first.shots_per_simulation,5)
+        self.assertLessEqual(first.total_damage_percentiles[0],first.total_damage_percentiles[1])
+        self.assertLessEqual(first.total_damage_percentiles[1],first.total_damage_percentiles[2])
+        self.assertEqual(layer["durability_pct"],100)
 
     def test_monte_carlo_uncovered_hits_bypass_armor(self):
         layer=dict(self.layer,max_durability=50)
