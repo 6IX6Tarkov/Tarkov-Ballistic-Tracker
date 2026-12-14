@@ -24,16 +24,16 @@ def ammunition_items(items):
             "caliber": props.get("caliber") or item.get("caliber") or "Unknown caliber",
             "velocity_mps": _positive_number(velocity),
             "bc": _positive_number(bc),
-            "damage": _number(props.get("damage")),
-            "penetration": _number(props.get("penetrationPower")),
+            "damage": _nonnegative_number(props.get("damage")),
+            "penetration": _nonnegative_number(props.get("penetrationPower")),
             "armor_damage_pct": _number(props.get("armorDamage")),
-            "penetration_deviation": _number(props.get("penetrationPowerDeviation")),
-            "penetration_chance": _number(props.get("penetrationChance")),
-            "ricochet_chance": _number(props.get("ricochetChance")),
+            "penetration_deviation": _nonnegative_number(props.get("penetrationPowerDeviation")),
+            "penetration_chance": _probability(props.get("penetrationChance")),
+            "ricochet_chance": _probability(props.get("ricochetChance")),
             "accuracy_modifier": _number(props.get("accuracyModifier")),
             "recoil_modifier": _number(props.get("recoilModifier")),
-            "fragmentation_chance": _number(props.get("fragmentationChance")),
-            "projectile_count": _number(props.get("projectileCount")),
+            "fragmentation_chance": _probability(props.get("fragmentationChance")),
+            "projectile_count": _positive_integer(props.get("projectileCount")),
             "bullet_mass_g": _positive_number(props.get("bulletMassGrams")),
             "bullet_diameter_mm": _positive_number(props.get("bulletDiameterMilimeters")),
             "source": "Tarkov.dev live item data",
@@ -88,3 +88,21 @@ def _number(value):
 def _positive_number(value):
     number = _number(value)
     return number if number is not None and number > 0 else None
+
+
+def _nonnegative_number(value):
+    number = _number(value)
+    return number if number is not None and number >= 0 else None
+
+
+def _probability(value):
+    """Accept only source probabilities in [0, 1]; never guess percent units."""
+    number = _number(value)
+    return number if number is not None and 0 <= number <= 1 else None
+
+
+def _positive_integer(value):
+    number = _number(value)
+    if number is None or not number.is_integer() or not 1 <= number <= 100:
+        return None
+    return int(number)
