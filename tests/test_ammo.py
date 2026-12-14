@@ -28,6 +28,21 @@ class AmmunitionTests(unittest.TestCase):
         self.assertEqual(result[0]["ricochet_chance"], 0.2)
         self.assertEqual(result[0]["source"], "Tarkov.dev live item data")
 
+    def test_non_finite_live_values_remain_unknown(self):
+        result = ammunition_items([{
+            "id": "ammo-invalid", "name": "Invalid Round", "types": ["ammo"],
+            "properties": {
+                "initialSpeed": float("inf"),
+                "ballisticCoefficient": float("nan"),
+                "damage": float("-inf"),
+                "penetrationPower": "nan",
+            },
+        }])
+        self.assertIsNone(result[0]["velocity_mps"])
+        self.assertIsNone(result[0]["bc"])
+        self.assertIsNone(result[0]["damage"])
+        self.assertIsNone(result[0]["penetration"])
+
     def test_missing_velocity_and_bc_remain_unknown(self):
         result = ammunition_items([{
             "id": "ammo-2", "name": "Unknown Round", "types": ["ammo"],
