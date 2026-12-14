@@ -75,6 +75,8 @@ def effective_coverage_pct(profile, selected_zone, manual_coverage_pct):
 
 
 def _number(value):
+    if isinstance(value, bool):
+        return None
     try:
         number = float(value) if value is not None else None
     except (TypeError, ValueError, OverflowError):
