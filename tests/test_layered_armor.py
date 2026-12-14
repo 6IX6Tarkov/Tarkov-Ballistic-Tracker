@@ -1,5 +1,6 @@
 import unittest
 from ballistics.layered_armor import (calculate_layered_armor_interaction, simulate_repeated_hits, simulate_repeated_hits_monte_carlo)
+from ballistics.penetration import penetration_chance_bounds_pct
 
 
 class LayeredArmorTests(unittest.TestCase):
@@ -64,6 +65,18 @@ class LayeredArmorTests(unittest.TestCase):
                         no_loss.layer_penetration_chances_pct[1])
         self.assertLess(calibrated_loss.total_penetration_chance_pct,
                         no_loss.total_penetration_chance_pct)
+
+    def test_penetration_deviation_scales_after_inter_layer_loss(self):
+        first=dict(self.layer,penetration_loss_pct=50)
+        second={"armor_class":4,"durability_pct":100,"material":"aramid"}
+        result=calculate_layered_armor_interaction(
+            50,50,[first,second],penetration_deviation=10
+        )
+        self.assertEqual(result.layer_penetration_inputs,(50.0,25.0))
+        self.assertEqual(
+            result.layer_penetration_chance_ranges_pct[1],
+            penetration_chance_bounds_pct(25,5,4,100),
+        )
 
     def test_invalid_measured_penetration_loss_rejected(self):
         with self.assertRaises(ValueError):
