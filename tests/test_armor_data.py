@@ -54,6 +54,13 @@ class ArmorDataTests(unittest.TestCase):
         self.assertIsNone(result[0]["durability"])
         self.assertIsNone(result[0]["blunt_throughput_pct"])
 
+    def test_nonpositive_maximum_durability_remains_unknown(self):
+        result=armor_items([{
+            "id":"broken-profile","name":"Invalid Durability","types":["armor"],
+            "properties":{"class":4,"durability":0,"material":"Ceramic"},
+        }])[0]
+        self.assertIsNone(result["durability"])
+
     def test_ignores_non_armor_items(self):
         self.assertEqual(armor_items([{"id": "gun", "types": ["gun"], "properties": {}}]), [])
 
