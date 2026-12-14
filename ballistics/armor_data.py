@@ -1,5 +1,6 @@
 """Normalize live Tarkov.dev armor and helmet item properties."""
 from __future__ import annotations
+import math
 
 
 ARMOR_TYPES = {"armor", "armorPlate", "helmet", "glasses", "rig"}
@@ -26,10 +27,15 @@ def armor_items(items):
         blunt = _number(props.get("bluntThroughput"))
         if blunt is not None and 0 <= blunt <= 1:
             blunt *= 100
+        valid_class = (
+            int(armor_class)
+            if armor_class is not None and armor_class.is_integer()
+            and 1 <= armor_class <= 6 else None
+        )
         result.append({
             "id": str(item.get("id") or ""),
             "name": item.get("name") or item.get("shortName") or "Unnamed armor",
-            "armor_class": int(armor_class) if armor_class is not None else None,
+            "armor_class": valid_class,
             "durability": durability,
             "material": str(material or ""),
             "zones": [str(z) for z in zones] if isinstance(zones, list) else [],
@@ -59,6 +65,7 @@ def effective_coverage_pct(profile, selected_zone, manual_coverage_pct):
 
 def _number(value):
     try:
-        return float(value) if value is not None else None
-    except (TypeError, ValueError):
+        number = float(value) if value is not None else None
+    except (TypeError, ValueError, OverflowError):
         return None
+    return number if number is not None and math.isfinite(number) else None
