@@ -39,6 +39,10 @@ jobs:
         shell: pwsh
         run: python -m pip install -r requirements.txt
 
+      - name: Install test coverage reporter
+        shell: pwsh
+        run: python -m pip install "coverage>=7.6,<8"
+
       - name: Report build tool versions
         shell: pwsh
         run: |
@@ -46,9 +50,20 @@ jobs:
           python -m pip --version
           python -m PyInstaller --version
 
-      - name: Run ballistic engine tests
+      - name: Run unit and desktop integration tests with branch coverage
         shell: pwsh
-        run: python -m unittest discover -s tests -v
+        run: |
+          python -m coverage run --branch --source=ballistics -m unittest discover -s tests -v
+          python -m coverage report -m
+          python -m coverage xml -o coverage.xml
+
+      - name: Upload test coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: TarkovBallisticTracker-Coverage
+          path: coverage.xml
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Build windowed Windows application
         shell: pwsh
