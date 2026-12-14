@@ -1,7 +1,7 @@
 """Single-page PySide6 desktop ballistic tracker."""
 import json, sys, os, shutil
 from pathlib import Path
-from PySide6.QtCore import Qt, QRectF
+from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
@@ -210,7 +210,7 @@ class Window(QMainWindow):
                 self.attachment_selections.pop(key,None)
         if selected:
             self.attachment_selections[path]=item_id(selected)
-        self.rebuild_attachment_slots()
+        QTimer.singleShot(0,self.rebuild_attachment_slots)
 
     def update_effective_velocity(self,*_):
         try:
