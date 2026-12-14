@@ -10,7 +10,9 @@ class AmmunitionTests(unittest.TestCase):
             "properties": {
                 "caliber": "5.56x45mm", "initialSpeed": 910,
                 "ballisticCoeficient": 0.32, "damage": 50,
-                "penetrationPower": 42, "accuracyModifier": -0.02,
+                "penetrationPower": 42, "armorDamage": 58, "penetrationPowerDeviation": 3,
+                "penetrationChance": 0.7, "ricochetChance": 0.2,
+                "accuracyModifier": -0.02,
                 "recoilModifier": 0.01, "projectileCount": 1,
                 "bulletMassGrams": 4.0, "bulletDiameterMilimeters": 5.7,
             },
@@ -20,6 +22,10 @@ class AmmunitionTests(unittest.TestCase):
         self.assertEqual(result[0]["velocity_mps"], 910)
         self.assertEqual(result[0]["bc"], 0.32)
         self.assertEqual(result[0]["penetration"], 42)
+        self.assertEqual(result[0]["armor_damage_pct"], 58)
+        self.assertEqual(result[0]["penetration_deviation"], 3)
+        self.assertEqual(result[0]["penetration_chance"], 0.7)
+        self.assertEqual(result[0]["ricochet_chance"], 0.2)
         self.assertEqual(result[0]["source"], "Tarkov.dev live item data")
 
     def test_missing_velocity_and_bc_remain_unknown(self):
