@@ -9,7 +9,7 @@ from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, c
 from ballistics.compatibility import (load_parts, weapon_items, attachment_slots, slot_items, item_id, item_conflicts, filter_conflicting_items)
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
-from ballistics.geometry import calculate_height_over_bore
+from ballistics.geometry import calculate_height_over_bore, normalize_weapon_geometry
 from ballistics.layered_armor import (calculate_layered_armor_interaction, simulate_repeated_hits, simulate_repeated_hits_monte_carlo)
 from ballistics.body_hitboxes import KNOWN_BODY_HITBOX_THRESHOLDS, evaluate_body_hitbox
 from ballistics.guaranteed_penetration import evaluate_guaranteed_armor_penetration
@@ -523,9 +523,10 @@ class Window(QMainWindow):
         self.refresh_ammo()
         self.active_weapon_geometry_id = item_id(weapon) if weapon else None
         saved = self.weapon_geometry.get(self.active_weapon_geometry_id, {}) if self.active_weapon_geometry_id else {}
-        self.rail_bore.setValue(float(saved.get("rail_to_bore_mm", 0) or 0))
-        self.ring_height.setValue(float(saved.get("ring_height_mm", 10) or 0))
-        tube = float(saved.get("scope_tube_diameter_mm", 30) or 30)
+        saved = normalize_weapon_geometry(saved)
+        self.rail_bore.setValue(saved["rail_to_bore_mm"])
+        self.ring_height.setValue(saved["ring_height_mm"])
+        tube = saved["scope_tube_diameter_mm"]
         tube_index = self.scope_tube.findData(tube)
         self.scope_tube.setCurrentIndex(tube_index if tube_index >= 0 else 1)
         self.attachment_selections.clear()
