@@ -199,7 +199,17 @@ class Window(QMainWindow):
                 QMessageBox.warning(self,"Weapon database unavailable",f"Could not load Tarkov.dev weapon data. Check your connection and try Refresh.\n\n{exc}")
 
     def weapon_changed(self,*_):
+        self.save_active_weapon_geometry()
+        weapon = self.weapon_name.currentData()
+        self.active_weapon_geometry_id = item_id(weapon) if weapon else None
+        saved = self.weapon_geometry.get(self.active_weapon_geometry_id, {}) if self.active_weapon_geometry_id else {}
+        self.rail_bore.setValue(float(saved.get("rail_to_bore_mm", 0) or 0))
+        self.ring_height.setValue(float(saved.get("ring_height_mm", 10) or 0))
+        tube = float(saved.get("scope_tube_diameter_mm", 30) or 30)
+        tube_index = self.scope_tube.findData(tube)
+        self.scope_tube.setCurrentIndex(tube_index if tube_index >= 0 else 1)
         self.attachment_selections.clear()
+        self._sync_named_equipment()
         self.rebuild_attachment_slots()
         self.refresh_build_stats()
 
