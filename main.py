@@ -586,6 +586,13 @@ class Window(QMainWindow):
     def _apply_game_data_failure(self,message,show_message=False):
         self.parts=[]
         self.live_ammo=[]
+        self.live_armor=[]
+        if hasattr(self,"armor_item"):
+            self.armor_item.blockSignals(True)
+            self.armor_item.clear()
+            self.armor_item.addItem("Manual armor inputs",None)
+            self.armor_item.blockSignals(False)
+        self.active_weapon_geometry_id=None
         self.ammo=merge_ammunition([],self.user_ammo)
         self.filtered_ammo=self.ammo
         self.refresh_ammo()
@@ -596,6 +603,7 @@ class Window(QMainWindow):
         self.weapon_name.blockSignals(False)
         self.attachment_selections.clear()
         self.rebuild_attachment_slots()
+        self.refresh_build_stats()
         self.status.setStyleSheet("color:#e4b45f;font-weight:700")
         self.status.setText(f"GAME DATA UNAVAILABLE • {message[:100]}")
         if self.round.currentData():
