@@ -137,6 +137,8 @@ def velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m,
         raise ValueError("Calibration inputs must be finite.")
     if min(values) <= 0 or not .5 <= drag_velocity_exponent <= 4.0:
         raise ValueError("Calibration inputs must be positive; drag exponent must be between 0.5 and 4.")
+    if not .001 <= drag_scale <= 100.0:
+        raise ValueError("Drag scale must be between 0.001 and 100.")
 
     previous = (0.0, 0.0, 0.0, muzzle_velocity_mps, 0.0, 0.0)
     state = previous
@@ -258,8 +260,10 @@ def calculate_dope(shot):
             shot.penetration_falloff_exponent, shot.drag_velocity_exponent)
     if not all(math.isfinite(v) for v in vals):
         raise ValueError("Shot inputs must be finite.")
-    if shot.muzzle_velocity_mps <= 0 or shot.ballistic_coefficient <= 0 or shot.drag_scale <= 0:
+    if shot.muzzle_velocity_mps <= 0 or shot.ballistic_coefficient <= 0:
         raise ValueError("Velocity and ballistic coefficient must be positive.")
+    if not .001 <= shot.drag_scale <= 100.0:
+        raise ValueError("Drag scale must be between 0.001 and 100.")
     if shot.damage_falloff_exponent < 0 or shot.penetration_falloff_exponent < 0:
         raise ValueError("Terminal falloff exponents cannot be negative.")
     if not .5 <= shot.drag_velocity_exponent <= 4.0:
