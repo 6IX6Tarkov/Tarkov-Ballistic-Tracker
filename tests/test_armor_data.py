@@ -30,6 +30,18 @@ class ArmorDataTests(unittest.TestCase):
         self.assertEqual(result[0]["zones"], ["Top"])
         self.assertEqual(result[0]["ricochet"]["ricochetY"], .4)
 
+    def test_zone_objects_are_normalized_to_display_names(self):
+        result=armor_items([{
+            "id":"plate","name":"Plate","types":["armorPlate"],
+            "properties":{
+                "class":4,"durability":50,"material":"UHMWPE",
+                "zones":[{"id":"thorax","name":"Thorax"},{"_id":"stomach"}],
+                "bluntThroughput":120,
+            },
+        }])[0]
+        self.assertEqual(result["zones"],["Thorax","stomach"])
+        self.assertIsNone(result["blunt_throughput_pct"])
+
     def test_non_finite_and_fractional_live_values_are_not_trusted(self):
         result = armor_items([{
             "id": "bad-armor", "name": "Bad Armor", "types": ["armor"],
