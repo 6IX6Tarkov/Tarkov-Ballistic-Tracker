@@ -8,6 +8,14 @@ class HeightOverBoreTests(unittest.TestCase):
     def test_one_inch_tube(self):
         self.assertAlmostEqual(calculate_height_over_bore(25, 10, 25.4), 47.7)
 
+    def test_boolean_dimensions_are_rejected(self):
+        with self.assertRaises(ValueError):
+            calculate_height_over_bore(True,10,30)
+        self.assertEqual(
+            normalize_weapon_geometry({"rail_to_bore_mm":True})["rail_to_bore_mm"],
+            0.0,
+        )
+
     def test_rejects_negative_dimensions(self):
         with self.assertRaises(ValueError):
             calculate_height_over_bore(25, -1, 30)
