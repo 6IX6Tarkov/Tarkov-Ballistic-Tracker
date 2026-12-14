@@ -155,8 +155,8 @@ class Window(QMainWindow):
             lay=QVBoxLayout(box); lab=QLabel(caption); lab.setStyleSheet("color:#91a2b2;font-size:8pt"); val=QLabel("—"); val.setStyleSheet("font-size:17pt;font-weight:700;color:#e4b45f"); lay.addWidget(lab); lay.addWidget(val); cards.addWidget(box); self.metrics.append(val)
         root.addLayout(cards)
         chart=QGroupBox("TRAJECTORY PROFILE  /  DROP"); cl=QVBoxLayout(chart); self.plot=Plot(); cl.addWidget(self.plot); root.addWidget(chart)
-        tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,7)
-        self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
+        tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,9)
+        self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Retained %","Energy J","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
         note=QLabel("WEAPON SETUP: Record gun, barrel length, muzzle device and scope. Height over bore is calculated as weapon rail-to-bore height + ring height + half the scope tube diameter. Tarkov.dev does not publish reliable physical rail-to-bore dimensions, so enter that weapon-specific measurement; ring height is measured from the rail surface to the bottom of the scope tube. Barrel length and muzzle device do not independently determine HOB. Velocity modifiers remain separate manual inputs.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
         scroll.setWidget(page); self.setCentralWidget(scroll)
     def refresh_ammo(self,select=None):
@@ -418,7 +418,7 @@ class Window(QMainWindow):
             x=self.round.currentData()
             if not x or not x.get("velocity_mps"):raise ValueError("This round has no muzzle velocity. Enter a verified value first.")
             final_velocity=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
-            shot=Shot(final_velocity,self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value())
+            shot=Shot(final_velocity,self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value(),x.get('bullet_mass_g'))
             self.rows=calculate_dope(shot); self.plot.rows=self.rows; self.plot.update(); self.fill_table()
             end=self.rows[-1]
             for lab,val in zip(self.metrics,[f"{self.zero.value()} m",f"{final_velocity:.1f} m/s",f"{end.drop_cm:+.1f} cm",f"{end.wind_drift_cm:+.1f} cm"]):lab.setText(val)
@@ -428,7 +428,7 @@ class Window(QMainWindow):
         self.table.setRowCount(len(self.rows)); unit=self.unit.currentText()
         for i,r in enumerate(self.rows):
             vertical=r.hold_mil if unit=="MIL" else r.hold_moa; wind=r.wind_mil if unit=="MIL" else r.wind_mil*3.43775
-            vals=[r.distance_m,f"{r.drop_cm:+.2f}",f"{vertical:+.2f} {unit}",f"{r.wind_drift_cm:+.2f}",f"{wind:+.2f} {unit}",f"{r.velocity_mps:.1f}",f"{r.flight_time_s:.3f}"]
+            vals=[r.distance_m,f"{r.drop_cm:+.2f}",f"{vertical:+.2f} {unit}",f"{r.wind_drift_cm:+.2f}",f"{wind:+.2f} {unit}",f"{r.velocity_mps:.1f}",f"{r.velocity_retained_pct:.1f}%",f"{r.energy_j:.0f}" if r.energy_j is not None else "Unknown",f"{r.flight_time_s:.3f}"]
             for j,v in enumerate(vals):
                 item=QTableWidgetItem(str(v)); item.setTextAlignment(Qt.AlignmentFlag.AlignCenter); self.table.setItem(i,j,item)
         self.table.resizeColumnsToContents()
