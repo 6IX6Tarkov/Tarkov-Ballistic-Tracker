@@ -258,6 +258,203 @@ def simulate_repeated_hits_monte_carlo(
     )
 
 
+
+@dataclass(frozen=True)
+class ShotOutcomeMonteCarloResult:
+    shots_simulated: int
+    mean_damage_per_shot: float
+    damage_percentiles: tuple[float, float, float]
+    all_layer_pass_rate_pct: float
+    blocked_rate_pct: float
+    uncovered_rate_pct: float
+    all_layer_pass_count: int
+    blocked_count: int
+    uncovered_count: int
+    layer_block_counts: tuple[int, ...]
+    layer_block_rates_pct: tuple[float, ...]
+    mean_durability_loss_pct: tuple[float, ...]
+    fragmented_shots_rate_pct: float | None
+    mean_fragments_per_shot: float | None
+    fragmented_shot_count: int | None
+    ricochet_shots_rate_pct: float | None
+    mean_ricochets_per_shot: float | None
+    ricochet_shot_count: int | None
+
+
+def simulate_shot_outcomes_monte_carlo(
+    penetration, damage, layers, simulations=10000, coverage_pct=100.0,
+    blunt_damage_pct=0.0, penetration_deviation=0.0, projectile_count=1,
+    fragmentation_probability=None, ricochet_probability=None, seed=2026
+):
+    """Run independent single-round trials against the supplied starting armor state.
+
+    Armor is not worn down between trials: this estimates the distribution for
+    one impact against the selected starting condition. Use
+    simulate_repeated_hits_monte_carlo for sequential armor degradation.
+
+    Penetration deviation is sampled uniformly over +/- deviation. Fragmentation
+    and ricochet are sampled independently per projectile from supplied source
+    probabilities; these event rolls are not converted into extra damage because
+    fragment damage and BSG event ordering are not fully known.
+    """
+    raw_values=(penetration,damage,coverage_pct,blunt_damage_pct,penetration_deviation)
+    if any(isinstance(value,bool) for value in raw_values):
+        raise ValueError("Monte Carlo inputs must be numeric, not booleans.")
+    try:
+        values=tuple(float(value) for value in raw_values)
+    except (TypeError,ValueError,OverflowError) as exc:
+        raise ValueError("Monte Carlo inputs must be numeric.") from exc
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("Monte Carlo inputs must be finite.")
+    penetration,damage,coverage_pct,blunt_damage_pct,penetration_deviation=values
+    if penetration<0 or damage<=0:
+        raise ValueError("Penetration must be nonnegative and damage must be positive.")
+    if not 0<=coverage_pct<=100 or not 0<=blunt_damage_pct<=100:
+        raise ValueError("Coverage and blunt damage must be between 0 and 100 percent.")
+    if penetration_deviation<0:
+        raise ValueError("Penetration deviation must be nonnegative.")
+    if isinstance(simulations,bool) or int(simulations)!=simulations or not 1<=int(simulations)<=100000:
+        raise ValueError("Simulation count must be an integer from 1 to 100000.")
+    if isinstance(projectile_count,bool) or int(projectile_count)!=projectile_count or not 1<=int(projectile_count)<=100:
+        raise ValueError("Projectile count must be an integer from 1 to 100.")
+    def probability(value,name):
+        if value is None:
+            return None
+        if isinstance(value,bool):
+            raise ValueError(name+" probability must be numeric.")
+        try:
+            result=float(value)
+        except (TypeError,ValueError,OverflowError) as exc:
+            raise ValueError(name+" probability must be numeric.") from exc
+        if not math.isfinite(result) or not 0<=result<=1:
+            raise ValueError(name+" probability must be between zero and one.")
+        return result
+    fragmentation_probability=probability(fragmentation_probability,"Fragmentation")
+    ricochet_probability=probability(ricochet_probability,"Ricochet")
+
+    base_layers=[]
+    for layer in layers or []:
+        if not isinstance(layer,dict):
+            raise ValueError("Each armor layer must be a dictionary.")
+        try:
+            maximum=float(layer.get("max_durability",0))
+            durability=float(layer.get("durability_pct",0))
+            loss=float(layer.get("penetration_loss_pct",0))
+        except (TypeError,ValueError,OverflowError) as exc:
+            raise ValueError("Armor layer values must be numeric.") from exc
+        if (not all(math.isfinite(value) for value in (maximum,durability,loss))
+                or maximum<=0 or not 0<=durability<=100 or not 0<=loss<=100):
+            raise ValueError("Each armor layer needs valid durability and measured penetration-loss values.")
+        if "armor_class" not in layer or "material" not in layer:
+            raise ValueError("Each armor layer needs an armor class and material.")
+        base_layers.append(dict(layer))
+
+    rng=random.Random(seed)
+    damages=[]
+    all_pass=blocked=uncovered=fragmented_shots=fragment_count=0
+    ricochet_shots=ricochet_count=0
+    layer_reached=[0]*len(base_layers)
+    layer_blocked=[0]*len(base_layers)
+    durability_loss=[0.0]*len(base_layers)
+    coverage=coverage_pct/100.0
+
+    for _ in range(int(simulations)):
+        if not base_layers or rng.random()>=coverage:
+            uncovered+=1
+            all_pass+=1
+            shot_damage=damage
+        else:
+            sampled_penetration=max(
+                0.0,penetration+rng.uniform(-penetration_deviation,penetration_deviation)
+            )
+            damage_scale=1.0
+            shot_damage=0.0
+            passed_all=True
+            for index,layer in enumerate(base_layers):
+                layer_reached[index]+=1
+                result=calculate_armor_interaction(
+                    sampled_penetration,damage,layer["armor_class"],
+                    layer["durability_pct"],layer.get("armor_damage_pct",100),
+                    layer["material"]
+                )
+                penetrated=rng.random()<result.penetration_chance_pct/100.0
+                loss=(result.armor_durability_loss_if_penetrates if penetrated
+                      else result.armor_durability_loss_if_blocked)
+                durability_loss[index]+=loss/float(layer["max_durability"])*100.0
+                if not penetrated:
+                    blocked+=1
+                    layer_blocked[index]+=1
+                    shot_damage=damage*damage_scale*blunt_damage_pct/100.0
+                    passed_all=False
+                    break
+                damage_scale*=result.damage_after_penetration/damage
+                sampled_penetration*=1.0-float(layer.get("penetration_loss_pct",0))/100.0
+            if passed_all:
+                all_pass+=1
+                shot_damage=damage*damage_scale
+        damages.append(shot_damage)
+
+        if fragmentation_probability is not None:
+            fragments=sum(
+                1 for _projectile in range(int(projectile_count))
+                if rng.random()<fragmentation_probability
+            )
+            fragment_count+=fragments
+            if fragments:
+                fragmented_shots+=1
+        if ricochet_probability is not None:
+            ricochets=sum(
+                1 for _projectile in range(int(projectile_count))
+                if rng.random()<ricochet_probability
+            )
+            ricochet_count+=ricochets
+            if ricochets:
+                ricochet_shots+=1
+
+    ordered=sorted(damages)
+    def percentile(fraction):
+        position=(len(ordered)-1)*fraction
+        lower=int(position)
+        upper=min(lower+1,len(ordered)-1)
+        blend=position-lower
+        return ordered[lower]*(1-blend)+ordered[upper]*blend
+    total=float(simulations)
+    return ShotOutcomeMonteCarloResult(
+        shots_simulated=int(simulations),
+        mean_damage_per_shot=sum(damages)/total,
+        damage_percentiles=(percentile(.05),percentile(.50),percentile(.95)),
+        all_layer_pass_rate_pct=all_pass/total*100.0,
+        blocked_rate_pct=blocked/total*100.0,
+        uncovered_rate_pct=uncovered/total*100.0,
+        all_layer_pass_count=all_pass,
+        blocked_count=blocked,
+        uncovered_count=uncovered,
+        layer_block_counts=tuple(layer_blocked),
+        layer_block_rates_pct=tuple(
+            layer_blocked[index]/layer_reached[index]*100.0 if layer_reached[index] else 0.0
+            for index in range(len(base_layers))
+        ),
+        mean_durability_loss_pct=tuple(value/total for value in durability_loss),
+        fragmented_shots_rate_pct=(
+            None if fragmentation_probability is None else fragmented_shots/total*100.0
+        ),
+        mean_fragments_per_shot=(
+            None if fragmentation_probability is None else fragment_count/total
+        ),
+        fragmented_shot_count=(
+            None if fragmentation_probability is None else fragmented_shots
+        ),
+        ricochet_shots_rate_pct=(
+            None if ricochet_probability is None else ricochet_shots/total*100.0
+        ),
+        mean_ricochets_per_shot=(
+            None if ricochet_probability is None else ricochet_count/total
+        ),
+        ricochet_shot_count=(
+            None if ricochet_probability is None else ricochet_shots
+        ),
+    )
+
 def simulate_repeated_hits(
     penetration, damage, layers, shots=5, coverage_pct=100.0,
     blunt_damage_pct=0.0, penetration_deviation=0.0
