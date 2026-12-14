@@ -1173,6 +1173,10 @@ class Window(QMainWindow):
                     else f"{shot_mc.ricochet_shot_count}/10,000 rounds "
                          f"({shot_mc.ricochet_shots_rate_pct:.1f}%)"
                 )
+                projectile_note=(
+                    f"{ammo_events.projectile_count} projectile(s)/round"
+                    + (" assumed because the feed has no count" if ammo_events.projectile_count_assumed else "")
+                )
                 self.armor_wear_result.setText(
                     f"Expected-value wear: after {last.shot_number} hits, "
                     f"{last.penetration_chance_pct:.1f}% all-layer pass (starts "
@@ -1190,7 +1194,8 @@ class Window(QMainWindow):
                     f"({shot_mc.uncovered_rate_pct:.1f}%).\n"
                     f"Layer blocks: {layer_blocks}. Mean durability loss/shot: "
                     f"{' / '.join(f'L{i+1} {v:.3f}%' for i,v in enumerate(shot_mc.mean_durability_loss_pct)) or '—'}.\n"
-                    f"Fragmentation ≥1: {fragment_text}. Ricochet ≥1: {ricochet_text}."
+                    f"Fragmentation ≥1: {fragment_text}. Ricochet ≥1: {ricochet_text}. "
+                    f"Event model: {projectile_note}."
                 )
                 self.armor_wear_result.setToolTip(
                     "10,000 independent one-shot trials use the selected starting armor durability; "
