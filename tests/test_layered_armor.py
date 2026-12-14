@@ -1,5 +1,5 @@
 import unittest
-from ballistics.layered_armor import calculate_layered_armor_interaction
+from ballistics.layered_armor import calculate_layered_armor_interaction, simulate_repeated_hits
 
 
 class LayeredArmorTests(unittest.TestCase):
@@ -44,6 +44,26 @@ class LayeredArmorTests(unittest.TestCase):
         self.assertGreaterEqual(result.total_penetration_chance_range_pct[1],
                                 result.total_penetration_chance_pct)
         self.assertEqual(len(result.layer_penetration_chance_ranges_pct), 1)
+
+    def test_repeated_hits_degrade_armor_and_raise_pen_chance(self):
+        layer = dict(self.layer, max_durability=50)
+        rows = simulate_repeated_hits(35, 50, [layer], shots=5)
+        self.assertEqual(len(rows), 5)
+        self.assertLess(rows[-1].layer_durability_pct[0], 100)
+        self.assertGreaterEqual(rows[-1].penetration_chance_pct,
+                                rows[0].penetration_chance_pct)
+
+    def test_repeated_hits_require_verified_max_durability(self):
+        with self.assertRaises(ValueError):
+            simulate_repeated_hits(35, 50, [self.layer], shots=3)
+
+    def test_repeated_hits_show_penetration_deviation_bounds(self):
+        layer = dict(self.layer, max_durability=50)
+        rows = simulate_repeated_hits(35, 50, [layer], shots=2,
+                                      penetration_deviation=4)
+        low, high = rows[0].penetration_chance_range_pct
+        self.assertLessEqual(low, rows[0].penetration_chance_pct)
+        self.assertGreaterEqual(high, rows[0].penetration_chance_pct)
 
     def test_invalid_coverage_rejected(self):
         with self.assertRaises(ValueError):
