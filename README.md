@@ -49,7 +49,7 @@ The calculator is an approximate point-mass model using fourth-order Runge-Kutta
 CSV export and setup save/load controls are intentionally omitted.
 
 ## Local data safety
-User ammunition, per-weapon HOB measurements, and per-ammunition drag and terminal-stat calibrations are stored under `%APPDATA%\TarkovBallisticTracker`. Writes use a temporary file followed by an atomic replace so an interrupted save is less likely to corrupt the previous settings. Missing or malformed local JSON files fall back to safe defaults rather than preventing the application from opening.
+User ammunition, per-weapon HOB measurements, and per-ammunition drag and terminal-stat calibrations are normally stored under `%APPDATA%\TarkovBallisticTracker`; startup checks write access and falls back to the user home or temporary directory if needed. Writes use a temporary file followed by an atomic replace so an interrupted save is less likely to corrupt the previous settings. Missing or malformed local JSON files fall back to safe defaults rather than preventing the application from opening.
 
 ## Tests
 Run `py -m unittest discover -s tests -v`. Ammunition normalization and non-finite input handling, weapon build aggregation, attachment compatibility, HOB geometry, trajectory, single-layer penetration, penetration-deviation bounds, multi-layer armor/coverage, expected-value and seeded Monte Carlo repeated-hit simulation, calibration metadata validity, known body-hitbox threshold checks, and atomic local JSON storage have dedicated tests.
