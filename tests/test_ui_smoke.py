@@ -60,6 +60,7 @@ class DesktopSmokeTests(unittest.TestCase):
             self.assertIn("MANUAL BASE VELOCITY",window.status.text())
             window.calculate()
             self.assertGreater(window.table.rowCount(),0)
+            self.assertIn("10,000 independent shot trials",window.armor_wear_result.text())
         finally:
             window.close()
 
