@@ -44,6 +44,16 @@ class AmmoHitOutcomeTests(unittest.TestCase):
         self.assertIsNone(result.at_least_one_fragment_pct)
         self.assertIsNone(result.ricochet_chance_per_projectile_pct)
 
+    def test_boolean_probability_and_projectile_count_are_rejected(self):
+        result=estimate_ammo_hit_outcomes({
+            "fragmentation_chance":True,
+            "ricochet_chance":False,
+            "projectile_count":True,
+        })
+        self.assertTrue(result.projectile_count_assumed)
+        self.assertIsNone(result.fragmentation_chance_per_projectile_pct)
+        self.assertIsNone(result.ricochet_chance_per_projectile_pct)
+
     def test_probability_boundaries(self):
         result = estimate_ammo_hit_outcomes({
             "fragmentation_chance": 1,
