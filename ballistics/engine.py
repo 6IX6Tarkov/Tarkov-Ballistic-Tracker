@@ -29,6 +29,8 @@ class Shot:
     base_damage: float | None = None
     base_penetration: float | None = None
     drag_scale: float = 1.0
+    damage_falloff_exponent: float = .91
+    penetration_falloff_exponent: float = .75
 
 
 @dataclass(frozen=True)
@@ -154,19 +156,77 @@ def calibrate_drag_scale(muzzle_velocity_mps, ballistic_coefficient, distance_m,
     return (low + high) / 2
 
 
-def scale_terminal_stats(base_damage, base_penetration, muzzle_velocity, impact_velocity):
+def scale_terminal_stats(base_damage, base_penetration, muzzle_velocity, impact_velocity,
+                        damage_exponent=.91, penetration_exponent=.75):
     """Empirical distance falloff approximation, not an official BSG formula.
 
     Coefficients fit a published fan-tool reference profile and require
     controlled in-game validation before being treated as authoritative.
     """
-    values = (base_damage, base_penetration, muzzle_velocity, impact_velocity)
+    values = (base_damage, base_penetration, muzzle_velocity, impact_velocity,
+              damage_exponent, penetration_exponent)
     if not all(math.isfinite(v) and v >= 0 for v in values):
-        raise ValueError("Terminal stats and velocities must be finite and nonnegative.")
+        raise ValueError("Terminal stats, velocities and falloff exponents must be finite and nonnegative.")
     if muzzle_velocity <= 0:
         raise ValueError("Muzzle velocity must be positive.")
     ratio = min(1.0, impact_velocity / muzzle_velocity)
-    return base_damage * ratio ** .91, base_penetration * ratio ** .75
+    return (base_damage * ratio ** damage_exponent,
+            base_penetration * ratio ** penetration_exponent)
+
+
+def calibrate_terminal_falloff_exponents(
+    base_damage, base_penetration, muzzle_velocity_mps, measurements
+):
+    """Fit damage and penetration velocity exponents to measured in-game results.
+
+    Measurements are (impact_velocity_mps, observed_damage, observed_penetration).
+    At least two distinct sub-muzzle impact velocities are required.
+    """
+    values = (base_damage, base_penetration, muzzle_velocity_mps)
+    if not all(math.isfinite(value) and value > 0 for value in values):
+        raise ValueError("Base damage, base penetration and muzzle velocity must be positive and finite.")
+    try:
+        samples = tuple(
+            (float(velocity), float(damage), float(penetration))
+            for velocity, damage, penetration in measurements
+        )
+    except (TypeError, ValueError):
+        raise ValueError("Measurements must be (impact velocity, damage, penetration) triples.")
+    if len(samples) < 2:
+        raise ValueError("At least two terminal-stat measurements are required.")
+    if len({velocity for velocity, _, _ in samples}) != len(samples):
+        raise ValueError("Terminal-stat measurements need distinct impact velocities.")
+    damage_points, penetration_points = [], []
+    for velocity, damage, penetration in samples:
+        if (not all(math.isfinite(value) and value > 0
+                    for value in (velocity, damage, penetration))
+                or velocity >= muzzle_velocity_mps
+                or damage > base_damage or penetration > base_penetration):
+            raise ValueError("Impact velocities must be positive and below muzzle velocity; observed stats must be positive and no greater than base stats.")
+        x = math.log(velocity / muzzle_velocity_mps)
+        damage_points.append((x, math.log(damage / base_damage)))
+        penetration_points.append((x, math.log(penetration / base_penetration)))
+
+    def fit(points):
+        denominator = sum(x * x for x, _ in points)
+        if denominator <= 1e-12:
+            raise ValueError("Measurements do not span enough velocity change to fit falloff.")
+        exponent = sum(x * y for x, y in points) / denominator
+        if not math.isfinite(exponent) or exponent < 0:
+            raise ValueError("Measured terminal stats do not support a nonnegative falloff exponent.")
+        residuals = [y - exponent * x for x, y in points]
+        rmse = math.sqrt(sum(value * value for value in residuals) / len(residuals))
+        return exponent, rmse
+
+    damage_exponent, damage_rmse = fit(damage_points)
+    penetration_exponent, penetration_rmse = fit(penetration_points)
+    return {
+        "damage_exponent": damage_exponent,
+        "penetration_exponent": penetration_exponent,
+        "damage_log_rmse": damage_rmse,
+        "penetration_log_rmse": penetration_rmse,
+        "sample_count": len(samples),
+    }
 
 
 def calculate_dope(shot):
@@ -219,7 +279,8 @@ def calculate_dope(shot):
         if shot.base_damage is not None and shot.base_penetration is not None:
             damage, penetration = scale_terminal_stats(
                 shot.base_damage, shot.base_penetration,
-                shot.muzzle_velocity_mps, velocity)
+                shot.muzzle_velocity_mps, velocity,
+                shot.damage_falloff_exponent, shot.penetration_falloff_exponent)
         rows.append(DopeRow(d,-y*100,angle*1000,angle*180*60/math.pi,
             z*100,wind_angle*1000,velocity,t,energy,
             velocity/shot.muzzle_velocity_mps*100,damage,penetration))
