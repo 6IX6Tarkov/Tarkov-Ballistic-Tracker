@@ -20,6 +20,8 @@ class AmmoHitOutcomes:
 
 
 def _probability(value):
+    if isinstance(value, bool):
+        return None
     try:
         number = float(value)
     except (TypeError, ValueError, OverflowError):
@@ -41,8 +43,9 @@ def estimate_ammo_hit_outcomes(ammunition):
     ammunition = ammunition if isinstance(ammunition, dict) else {}
     raw_count = ammunition.get("projectile_count")
     assumed = raw_count is None
-    if assumed:
+    if assumed or isinstance(raw_count, bool):
         count = 1
+        assumed = True
     else:
         try:
             numeric_count = float(raw_count)
