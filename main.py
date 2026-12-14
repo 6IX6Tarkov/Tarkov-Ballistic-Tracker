@@ -15,7 +15,7 @@ from ballistics.body_hitboxes import KNOWN_BODY_HITBOX_THRESHOLDS, evaluate_body
 from ballistics.guaranteed_penetration import evaluate_guaranteed_armor_penetration
 from ballistics.armor_data import armor_items, effective_coverage_pct
 from ballistics.storage import read_json, write_json_atomic
-from ballistics.calibration import resolve_drag_calibration, resolve_terminal_falloff
+from ballistics.calibration import (resolve_drag_calibration, resolve_terminal_falloff, DRAG_CALIBRATION_MODEL_VERSION, TERMINAL_CALIBRATION_MODEL_VERSION)
 from ballistics.hit_outcomes import estimate_ammo_hit_outcomes
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -949,6 +949,7 @@ class Window(QMainWindow):
             key=str(x.get("id") or x.get("name") or "")
             if not key: raise ValueError("Selected ammunition has no stable identifier.")
             self.drag_calibrations[key]={
+                "model_version":DRAG_CALIBRATION_MODEL_VERSION,
                 "scale":scale,
                 "ballistic_coefficient":self.bc.value(),
                 "muzzle_velocity_mps":muzzle,
@@ -1017,6 +1018,7 @@ class Window(QMainWindow):
                 float(base_damage),float(base_penetration),muzzle,measurements
             )
             self.terminal_calibrations[key]={
+                "model_version":TERMINAL_CALIBRATION_MODEL_VERSION,
                 "damage_exponent":fit["damage_exponent"],
                 "penetration_exponent":fit["penetration_exponent"],
                 "sample_count":fit["sample_count"],
