@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
-from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale
+from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, calibrate_drag_scale, calibrate_drag_scale_multi
 from ballistics.compatibility import load_parts, weapon_items, attachment_slots, slot_items, item_id
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
@@ -138,14 +138,16 @@ class Window(QMainWindow):
         calibration_form=QFormLayout(calibration_box)
         self.calibration_distance=QSpinBox(); self.calibration_distance.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.calibration_distance.setRange(25,2000); self.calibration_distance.setSingleStep(25); self.calibration_distance.setValue(400); self.calibration_distance.setSuffix(" m")
         self.calibration_velocity=QDoubleSpinBox(); self.calibration_velocity.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.calibration_velocity.setRange(1,2000); self.calibration_velocity.setDecimals(1); self.calibration_velocity.setSuffix(" m/s")
+        self.calibration_points=QPlainTextEdit(); self.calibration_points.setPlaceholderText("Optional multi-range fit: one distance, velocity pair per line\n100, 820\n300, 745\n500, 680"); self.calibration_points.setMaximumHeight(82)
         self.drag_cal_status=QLabel("Default drag curve • scale 1.000")
         calibrate_button=QPushButton("FIT DRAG TO MEASURED VELOCITY")
         calibrate_button.clicked.connect(self.calibrate_drag)
         calibration_form.addRow("Known range",self.calibration_distance)
-        calibration_form.addRow("Measured in-game velocity",self.calibration_velocity)
+        calibration_form.addRow("Measured in-game velocity (single-point fallback)",self.calibration_velocity)
+        calibration_form.addRow("Multi-range measurements (distance m, velocity m/s)",self.calibration_points)
         calibration_form.addRow(calibrate_button)
         calibration_form.addRow("Active calibration",self.drag_cal_status)
-        calibration_note=QLabel("Enter a measured projectile speed at a known range from a controlled in-game test. Calibration is saved per ammunition item and scales the drag curve; do not use guessed or third-party unverified measurements.")
+        calibration_note=QLabel("For a stronger fit, enter at least two controlled in-game measurements on separate lines as distance, velocity (for example: 100, 820). The app fits one drag scale by minimizing squared velocity error across all points. Leave this box empty to use the single-point controls. Calibration is saved per ammunition item; do not use guessed or third-party unverified measurements.")
         calibration_note.setWordWrap(True); calibration_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
         calibration_form.addRow(calibration_note)
         root.addWidget(calibration_box)
@@ -567,13 +569,28 @@ class Window(QMainWindow):
             if not x or not x.get("velocity_mps"):
                 raise ValueError("Select ammunition with a verified muzzle velocity first.")
             muzzle=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
-            scale=calibrate_drag_scale(muzzle,self.bc.value(),self.calibration_distance.value(),self.calibration_velocity.value())
+            raw_points=self.calibration_points.toPlainText().strip()
+            if raw_points:
+                measurements=[]
+                for line_number,line in enumerate(raw_points.splitlines(),1):
+                    parts=line.replace(",", " ").split()
+                    if len(parts)!=2:
+                        raise ValueError(f"Measurement line {line_number} must contain: distance, velocity")
+                    try:
+                        measurements.append((float(parts[0]),float(parts[1])))
+                    except ValueError:
+                        raise ValueError(f"Measurement line {line_number} contains a non-numeric value.")
+                scale=calibrate_drag_scale_multi(muzzle,self.bc.value(),measurements)
+                fit_label=f"{len(measurements)}-range fit"
+            else:
+                scale=calibrate_drag_scale(muzzle,self.bc.value(),self.calibration_distance.value(),self.calibration_velocity.value())
+                fit_label="single-range fit"
             key=str(x.get("id") or x.get("name") or "")
             if not key: raise ValueError("Selected ammunition has no stable identifier.")
             self.drag_calibrations[key]=scale
             CALIBRATION_DB.write_text(json.dumps(self.drag_calibrations,indent=2),encoding="utf-8")
             self.drag_scale=scale
-            self.drag_cal_status.setText(f"Calibrated • drag scale {scale:.4f} • saved for {x.get('name','ammo')}")
+            self.drag_cal_status.setText(f"Calibrated • {fit_label} • drag scale {scale:.4f} • saved for {x.get('name','ammo')}")
             self.status.setText("DRAG CALIBRATION SAVED")
             self.calculate()
         except (ValueError,OSError) as e:
