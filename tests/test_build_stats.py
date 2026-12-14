@@ -35,7 +35,7 @@ class BuildStatsTests(unittest.TestCase):
         self.assertAlmostEqual(stats["part_breakdown"][0]["accuracy"], 0.02)
 
     def test_live_attachment_velocity_modifiers_are_aggregated(self):
-        weapon = {"weight": 3.0, "properties": {
+        weapon = {"weight": 3.0, "velocity": 1.5, "properties": {
             "ergonomics": 50, "recoilVertical": 100, "recoilHorizontal": 200,
         }}
         parts = [
@@ -44,7 +44,9 @@ class BuildStatsTests(unittest.TestCase):
             {"name": "Optic", "weight": .3},
         ]
         stats = calculate_build_stats(weapon, parts)
-        self.assertAlmostEqual(stats["muzzle_velocity_modifier_pct"], 2.5)
+        self.assertAlmostEqual(stats["weapon_velocity_modifier_pct"], 1.5)
+        self.assertAlmostEqual(stats["attachment_velocity_modifier_pct"], 2.5)
+        self.assertAlmostEqual(stats["muzzle_velocity_modifier_pct"], 4.0)
         self.assertEqual([p["velocity_pct"] for p in stats["part_breakdown"]], [4.5, -2.0, 0.0])
 
     def test_non_finite_external_stats_are_treated_as_unknown(self):
