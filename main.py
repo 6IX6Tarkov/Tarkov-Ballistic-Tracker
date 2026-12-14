@@ -633,7 +633,7 @@ class Window(QMainWindow):
             if not candidate:
                 remove.add(key)
                 continue
-            conflict=None
+            conflicts=[]
             for accepted_path,accepted_item in accepted:
                 if (key.startswith(accepted_path+"/")
                         or accepted_path.startswith(key+"/")):
@@ -642,15 +642,15 @@ class Window(QMainWindow):
                     candidate,accepted_item,key.rsplit("/",1)[-1],
                     accepted_path.rsplit("/",1)[-1]
                 ):
-                    conflict=(accepted_path,accepted_item)
-                    break
-            if conflict:
+                    conflicts.append(accepted_path)
+            if conflicts:
                 if key==path:
-                    old_path=conflict[0]
-                    remove.update(k for k in self.attachment_selections
-                                  if k==old_path or k.startswith(old_path+"/"))
+                    for old_path in conflicts:
+                        remove.update(k for k in self.attachment_selections
+                                      if k==old_path or k.startswith(old_path+"/"))
                     accepted=[entry for entry in accepted
-                              if entry[0]!=old_path and not entry[0].startswith(old_path+"/")]
+                              if not any(entry[0]==old_path or entry[0].startswith(old_path+"/")
+                                         for old_path in conflicts)]
                     accepted.append((key,candidate))
                 else:
                     remove.update(k for k in self.attachment_selections
