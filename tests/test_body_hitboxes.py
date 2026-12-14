@@ -8,6 +8,14 @@ class BodyHitboxTests(unittest.TestCase):
         self.assertEqual(result.threshold, 20)
         self.assertIn("Guaranteed", result.status)
 
+    def test_threshold_is_inclusive(self):
+        result=evaluate_body_hitbox(20,"Head")
+        self.assertIn("Guaranteed",result.status)
+
+    def test_deviation_interval_touching_threshold_is_not_reported_as_certain_fail(self):
+        result=evaluate_body_hitbox(15,"Head",deviation=5)
+        self.assertIn("may reach threshold",result.status)
+
     def test_deviation_can_make_threshold_uncertain(self):
         result = evaluate_body_hitbox(22, "Thigh", deviation=5)
         self.assertIn("deviation may fall", result.status)
