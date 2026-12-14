@@ -1,5 +1,5 @@
 import unittest
-from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats
+from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, velocity_at_range
 
 
 class EngineTests(unittest.TestCase):
@@ -44,6 +44,20 @@ class EngineTests(unittest.TestCase):
         self.assertIsNotNone(rows[-1].penetration_at_range)
         self.assertLess(rows[-1].damage_at_range, 50)
         self.assertLess(rows[-1].penetration_at_range, 27)
+
+    def test_drag_calibration_recovers_known_scale(self):
+        measured = velocity_at_range(900, .35, 400, 2.4)
+        fitted = calibrate_drag_scale(900, .35, 400, measured)
+        self.assertAlmostEqual(fitted, 2.4, places=5)
+
+    def test_drag_scale_changes_retained_velocity(self):
+        default = calculate_dope(Shot(900,.35,max_range_m=400))
+        calibrated = calculate_dope(Shot(900,.35,max_range_m=400,drag_scale=2.0))
+        self.assertLess(calibrated[-1].velocity_mps, default[-1].velocity_mps)
+
+    def test_invalid_drag_scale_rejected(self):
+        with self.assertRaises(ValueError):
+            calculate_dope(Shot(900,.35,max_range_m=300,drag_scale=0))
 
     def test_energy_unknown_without_mass(self):
         rows=calculate_dope(Shot(900,.35,max_range_m=100))
