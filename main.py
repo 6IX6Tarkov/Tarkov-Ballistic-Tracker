@@ -143,9 +143,11 @@ class Window(QMainWindow):
             self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS")
         except Exception as exc:
             self.parts=[]
-            self.weapon_name.clear(); self.weapon_name.addItem("Game data unavailable",None)
-            self.barrel_part.clear(); self.barrel_part.addItem("Refresh game data first",None)
-            self.muzzle_device.clear(); self.muzzle_device.addItem("Select a compatible barrel first",None)
+            self.weapon_name.blockSignals(True); self.weapon_name.clear()
+            self.weapon_name.addItem("Game data unavailable",None)
+            self.weapon_name.blockSignals(False)
+            self.attachment_selections.clear()
+            self.rebuild_attachment_slots()
             self.status.setText("GAME DATA UNAVAILABLE")
             if show_message:
                 QMessageBox.warning(self,"Weapon database unavailable",f"Could not load Tarkov.dev weapon data. Check your connection and try Refresh.\n\n{exc}")
@@ -189,7 +191,8 @@ class Window(QMainWindow):
                     if item_id(candidate)==wanted:
                         combo.setCurrentIndex(index)
                         break
-            self.attachment_form.addRow(slot.get("name") or slot.get("nameId") or "Attachment",combo)
+            slot_label=("  " * depth)+(slot.get("name") or slot.get("nameId") or "Attachment")
+            self.attachment_form.addRow(slot_label,combo)
             combo.currentIndexChanged.connect(
                 lambda _index,key=slot_path,control=combo:self._attachment_changed(key,control.currentData())
             )
