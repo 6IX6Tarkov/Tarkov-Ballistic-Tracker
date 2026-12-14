@@ -31,6 +31,7 @@ class Shot:
     drag_scale: float = 1.0
     damage_falloff_exponent: float = .91
     penetration_falloff_exponent: float = .75
+    drag_velocity_exponent: float = 2.0
 
 
 @dataclass(frozen=True)
@@ -49,22 +50,23 @@ class DopeRow:
     penetration_at_range: float | None
 
 
-def _drag(speed, bc, drag_scale=1.0):
+def _drag(speed, bc, drag_scale=1.0, velocity_exponent=2.0):
     # Empirical BC-scaled curve. Replace with measured Tarkov calibration data.
     coefficient = (.00000042 if speed > 1200 else .00000048 if speed > 900
                    else .00000058 if speed > 600 else .00000072 if speed > 300
                    else .00000095)
-    return drag_scale * coefficient * speed * speed / max(bc, .05)
+    return (drag_scale * coefficient * speed * speed
+            * (speed / 900.0) ** (velocity_exponent - 2.0) / max(bc, .05))
 
 
-def _derivative(s, bc, wind_x, wind_z, drag_scale=1.0):
+def _derivative(s, bc, wind_x, wind_z, drag_scale=1.0, velocity_exponent=2.0):
     """Differentiate ground-relative motion using the full horizontal air velocity."""
     x, y, z, vx, vy, vz = s
     relative_x, relative_y, relative_z = vx - wind_x, vy, vz - wind_z
     speed = math.sqrt(relative_x**2 + relative_y**2 + relative_z**2)
     if speed <= 1e-9:
         return (vx, vy, vz, 0.0, -GRAVITY, 0.0)
-    drag = _drag(speed, bc, drag_scale)
+    drag = _drag(speed, bc, drag_scale, velocity_exponent)
     return (vx, vy, vz, -drag*relative_x/speed,
             -GRAVITY-drag*relative_y/speed, -drag*relative_z/speed)
 
@@ -73,11 +75,11 @@ def _plus(s, k, scale):
     return tuple(a + b*scale for a, b in zip(s, k))
 
 
-def _rk4(s, bc, wind_x, wind_z, drag_scale=1.0):
-    k1 = _derivative(s, bc, wind_x, wind_z, drag_scale)
-    k2 = _derivative(_plus(s, k1, DT/2), bc, wind_x, wind_z, drag_scale)
-    k3 = _derivative(_plus(s, k2, DT/2), bc, wind_x, wind_z, drag_scale)
-    k4 = _derivative(_plus(s, k3, DT), bc, wind_x, wind_z, drag_scale)
+def _rk4(s, bc, wind_x, wind_z, drag_scale=1.0, velocity_exponent=2.0):
+    k1 = _derivative(s, bc, wind_x, wind_z, drag_scale, velocity_exponent)
+    k2 = _derivative(_plus(s, k1, DT/2), bc, wind_x, wind_z, drag_scale, velocity_exponent)
+    k3 = _derivative(_plus(s, k2, DT/2), bc, wind_x, wind_z, drag_scale, velocity_exponent)
+    k4 = _derivative(_plus(s, k3, DT), bc, wind_x, wind_z, drag_scale, velocity_exponent)
     return tuple(a + DT*(b+2*c+2*d+e)/6
                  for a,b,c,d,e in zip(s,k1,k2,k3,k4))
 
@@ -94,7 +96,8 @@ def _integrate(shot, elevation, distances):
     targets, result, index, t = sorted(set(distances)), {}, 0, 0.0
     prev = (s[0],s[1],s[2],t,math.sqrt(s[3]**2+s[4]**2+s[5]**2))
     while s[0] < targets[-1]+1 and s[3] > 1 and t < 30:
-        s = _rk4(s, shot.ballistic_coefficient, wind_x, wind_z, shot.drag_scale)
+        s = _rk4(s, shot.ballistic_coefficient, wind_x, wind_z,
+                 shot.drag_scale, shot.drag_velocity_exponent)
         t += DT
         speed = math.sqrt(s[3]**2+s[4]**2+s[5]**2)
         cur = (s[0],s[1],s[2],t,speed)
@@ -109,19 +112,22 @@ def _integrate(shot, elevation, distances):
     return result
 
 
-def velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m, drag_scale=1.0):
+def velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m,
+                      drag_scale=1.0, drag_velocity_exponent=2.0):
     """Return modeled projectile speed interpolated at the exact downrange distance."""
-    values = (muzzle_velocity_mps, ballistic_coefficient, distance_m, drag_scale)
+    values = (muzzle_velocity_mps, ballistic_coefficient, distance_m, drag_scale,
+              drag_velocity_exponent)
     if not all(math.isfinite(v) for v in values):
         raise ValueError("Calibration inputs must be finite.")
-    if min(values) <= 0:
-        raise ValueError("Calibration inputs must be positive.")
+    if min(values) <= 0 or not .5 <= drag_velocity_exponent <= 4.0:
+        raise ValueError("Calibration inputs must be positive; drag exponent must be between 0.5 and 4.")
 
     previous = (0.0, 0.0, 0.0, muzzle_velocity_mps, 0.0, 0.0)
     state = previous
     while state[0] < distance_m and state[3] > 1:
         previous = state
-        state = _rk4(state, ballistic_coefficient, 0.0, 0.0, drag_scale)
+        state = _rk4(state, ballistic_coefficient, 0.0, 0.0,
+                     drag_scale, drag_velocity_exponent)
 
     # A shot that falls below the model's minimum forward speed before the
     # requested range has no useful velocity at that range.
@@ -233,13 +239,15 @@ def calculate_dope(shot):
     vals = (shot.muzzle_velocity_mps, shot.ballistic_coefficient,
             shot.height_over_bore_mm, shot.wind_mps, shot.wind_angle_deg,
             shot.drag_scale, shot.damage_falloff_exponent,
-            shot.penetration_falloff_exponent)
+            shot.penetration_falloff_exponent, shot.drag_velocity_exponent)
     if not all(math.isfinite(v) for v in vals):
         raise ValueError("Shot inputs must be finite.")
     if shot.muzzle_velocity_mps <= 0 or shot.ballistic_coefficient <= 0 or shot.drag_scale <= 0:
         raise ValueError("Velocity and ballistic coefficient must be positive.")
     if shot.damage_falloff_exponent < 0 or shot.penetration_falloff_exponent < 0:
         raise ValueError("Terminal falloff exponents cannot be negative.")
+    if not .5 <= shot.drag_velocity_exponent <= 4.0:
+        raise ValueError("Drag velocity exponent must be between 0.5 and 4.")
     if shot.range_step_m <= 0 or shot.max_range_m < shot.range_step_m:
         raise ValueError("Maximum range must be at least one range step.")
     if shot.zero_m <= 0 or shot.zero_m > shot.max_range_m:
@@ -292,9 +300,11 @@ def calculate_dope(shot):
 
 
 
-def drag_fit_diagnostics(muzzle_velocity_mps, ballistic_coefficient, measurements, drag_scale):
+def drag_fit_diagnostics(muzzle_velocity_mps, ballistic_coefficient, measurements,
+                         drag_scale, drag_velocity_exponent=2.0):
     """Report residual quality for a fitted drag scale without hiding model error."""
-    values = (muzzle_velocity_mps, ballistic_coefficient, drag_scale)
+    values = (muzzle_velocity_mps, ballistic_coefficient, drag_scale,
+              drag_velocity_exponent)
     if not all(math.isfinite(value) and value > 0 for value in values):
         raise ValueError("Muzzle velocity, ballistic coefficient and drag scale must be finite and positive.")
     try:
@@ -310,7 +320,8 @@ def drag_fit_diagnostics(muzzle_velocity_mps, ballistic_coefficient, measurement
     residuals = []
     for distance, measured in samples:
         modeled = velocity_at_range(
-            muzzle_velocity_mps, ballistic_coefficient, distance, drag_scale
+            muzzle_velocity_mps, ballistic_coefficient, distance, drag_scale,
+            drag_velocity_exponent
         )
         if not math.isfinite(modeled) or modeled <= 0:
             raise ValueError(f"The model did not reach {distance:g} m.")
@@ -324,7 +335,70 @@ def drag_fit_diagnostics(muzzle_velocity_mps, ballistic_coefficient, measurement
     }
 
 
-def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient, measurements):
+
+def calibrate_drag_curve_multi(muzzle_velocity_mps, ballistic_coefficient, measurements):
+    """Fit drag scale and speed-shape exponent from at least three measured ranges.
+
+    The exponent changes drag's velocity dependence around a 900 m/s reference.
+    It is an empirical correction, not a claimed BSG drag law.
+    """
+    try:
+        samples=tuple((float(distance),float(velocity)) for distance,velocity in measurements)
+    except (TypeError,ValueError):
+        raise ValueError("Measurements must be (distance, velocity) pairs.")
+    if len(samples)<3 or len({distance for distance,_ in samples})<3:
+        raise ValueError("At least three distinct measured ranges are required to fit drag-curve shape.")
+    if not all(math.isfinite(value) for pair in samples for value in pair):
+        raise ValueError("Drag curve measurements must be finite.")
+    best=None
+    for index in range(26):
+        exponent=1.0+index*.1
+        try:
+            scale=calibrate_drag_scale_multi(
+                muzzle_velocity_mps,ballistic_coefficient,samples,exponent
+            )
+            report=drag_fit_diagnostics(
+                muzzle_velocity_mps,ballistic_coefficient,samples,scale,exponent
+            )
+        except ValueError:
+            continue
+        score=report["rmse_mps"]**2
+        if best is None or score<best[0]:
+            best=(score,scale,exponent,report)
+    if best is None:
+        raise ValueError("No supported drag curve fit could reproduce all measured velocities.")
+    _,scale,center,_=best
+    refined=[]
+    for index in range(-10,11):
+        exponent=min(4.0,max(.5,center+index*.01))
+        try:
+            fitted_scale=calibrate_drag_scale_multi(
+                muzzle_velocity_mps,ballistic_coefficient,samples,exponent
+            )
+            report=drag_fit_diagnostics(
+                muzzle_velocity_mps,ballistic_coefficient,samples,fitted_scale,exponent
+            )
+        except ValueError:
+            continue
+        refined.append((report["rmse_mps"]**2,fitted_scale,exponent,report))
+    if refined:
+        _,scale,center,report=min(refined,key=lambda item:item[0])
+    else:
+        report=drag_fit_diagnostics(
+            muzzle_velocity_mps,ballistic_coefficient,samples,scale,center
+        )
+    return {
+        "drag_scale":scale,
+        "drag_velocity_exponent":center,
+        "rmse_mps":report["rmse_mps"],
+        "max_absolute_error_mps":report["max_absolute_error_mps"],
+        "residuals_mps":report["residuals_mps"],
+        "sample_count":len(samples),
+    }
+
+
+def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient,
+                               measurements, drag_velocity_exponent=2.0):
     """Fit one drag multiplier to multiple (distance_m, measured_velocity_mps) pairs.
 
     Uses least-squares velocity residuals and a bounded golden-section search
@@ -354,10 +428,12 @@ def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient, measu
     min_scale, max_scale = .001, 100.0
     for distance, measured in samples:
         fastest = velocity_at_range(
-            muzzle_velocity_mps, ballistic_coefficient, distance, min_scale
+            muzzle_velocity_mps, ballistic_coefficient, distance, min_scale,
+            drag_velocity_exponent
         )
         slowest = velocity_at_range(
-            muzzle_velocity_mps, ballistic_coefficient, distance, max_scale
+            muzzle_velocity_mps, ballistic_coefficient, distance, max_scale,
+            drag_velocity_exponent
         )
         if slowest > measured or measured > fastest or fastest <= 0:
             raise ValueError(
@@ -373,7 +449,8 @@ def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient, measu
         residuals = []
         for distance, measured in samples:
             modeled = velocity_at_range(
-                muzzle_velocity_mps, ballistic_coefficient, distance, scale
+                muzzle_velocity_mps, ballistic_coefficient, distance, scale,
+                drag_velocity_exponent
             )
             if not math.isfinite(modeled) or modeled <= 0:
                 return math.inf
