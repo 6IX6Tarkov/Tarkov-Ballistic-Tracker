@@ -1206,8 +1206,9 @@ class Window(QMainWindow):
                     "change maximum range to move the simulated impact distance. "
                     "armor is not worn between these trials. Sequential armor wear is estimated separately "
                     "above. Penetration deviation is sampled uniformly across its +/- range. Fragmentation "
-                    "and ricochet are independent per-projectile event rolls using source probabilities; "
-                    "fragment damage is not invented or added. All probability curves remain community-derived "
+                    "and ricochet are independent per-projectile source-probability rolls, not conditioned "
+                    "on armor pass/block or hit direction; fragment damage is not invented or added. "
+                    "All probability curves remain community-derived "
                     "approximations, not BSG's private hit-resolution engine."
                 )
             else:
