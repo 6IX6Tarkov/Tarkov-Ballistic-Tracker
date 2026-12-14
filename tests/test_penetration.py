@@ -1,7 +1,7 @@
 import unittest
 from ballistics.penetration import (
     calculate_armor_interaction, penetration_chance_pct,
-    penetration_threshold,
+    penetration_threshold, penetration_chance_bounds_pct,
 )
 
 
@@ -27,6 +27,20 @@ class PenetrationTests(unittest.TestCase):
         aramid = calculate_armor_interaction(40, 50, 4, 100, 50, "aramid")
         self.assertGreater(ceramic.armor_durability_loss_if_penetrates,
                            aramid.armor_durability_loss_if_penetrates)
+
+    def test_penetration_deviation_returns_bounds(self):
+        low, high = penetration_chance_bounds_pct(40, 5, 4, 100)
+        self.assertAlmostEqual(low, penetration_chance_pct(35, 4, 100))
+        self.assertAlmostEqual(high, penetration_chance_pct(45, 4, 100))
+        self.assertLessEqual(low, high)
+
+    def test_zero_deviation_collapses_to_point(self):
+        low, high = penetration_chance_bounds_pct(40, 0, 4, 100)
+        self.assertEqual(low, high)
+
+    def test_negative_deviation_rejected(self):
+        with self.assertRaises(ValueError):
+            penetration_chance_bounds_pct(40, -1, 4, 100)
 
     def test_invalid_armor_rejected(self):
         with self.assertRaises(ValueError):
