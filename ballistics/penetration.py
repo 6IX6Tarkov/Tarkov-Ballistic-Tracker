@@ -1,8 +1,9 @@
 """Community-datamined single-layer Tarkov armor interaction approximation.
 
-This is a probabilistic reference model, not the game's internal implementation.
-It omits armor-zone coverage, layered armor, penetration deviation, blunt damage,
-helmet ricochet, and distance-adjusted ammo stats.
+This is the single-layer probability/durability primitive used by the layered
+armor wrapper. It is not the game's internal implementation and does not
+resolve armor zones, hidden per-layer penetration loss, blunt damage, helmet
+ricochet, or distance-adjusted ammunition stats by itself.
 """
 from dataclasses import dataclass
 import math
