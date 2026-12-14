@@ -16,6 +16,7 @@ from ballistics.guaranteed_penetration import evaluate_guaranteed_armor_penetrat
 from ballistics.armor_data import armor_items, effective_coverage_pct
 from ballistics.storage import read_json, write_json_atomic
 from ballistics.calibration import resolve_drag_calibration, resolve_terminal_falloff
+from ballistics.hit_outcomes import estimate_ammo_hit_outcomes
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
@@ -313,8 +314,8 @@ class Window(QMainWindow):
             lay=QVBoxLayout(box); lab=QLabel(caption); lab.setStyleSheet("color:#91a2b2;font-size:8pt"); val=QLabel("—"); val.setStyleSheet("font-size:17pt;font-weight:700;color:#e4b45f"); lay.addWidget(lab); lay.addWidget(val); cards.addWidget(box); self.metrics.append(val)
         root.addLayout(cards)
         chart=QGroupBox("TRAJECTORY PROFILE  /  DROP"); cl=QVBoxLayout(chart); self.plot=Plot(); cl.addWidget(self.plot); root.addWidget(chart)
-        tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,14)
-        self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Retained %","Damage*","Pen*","Armor chance*","L1 guarantee*","Body pass*","Energy J","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
+        tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,17)
+        self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Retained %","Damage*","Pen*","Armor chance*","L1 guarantee*","Body pass*","Projectiles","Frag ≥1 / shot*","Expected frags*","Ricochet / projectile*","Energy J","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
         note=QLabel("WEAPON SETUP: Record gun, barrel length, muzzle device and scope. Height over bore is calculated as weapon rail-to-bore height + ring height + half the scope tube diameter. Tarkov.dev does not publish reliable physical rail-to-bore dimensions, so enter that weapon-specific measurement; ring height is measured from the rail surface to the bottom of the scope tube. Barrel length and muzzle device do not independently determine HOB. Velocity modifiers remain separate manual inputs.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
         scroll.setWidget(page); self.setCentralWidget(scroll)
     def refresh_ammo(self,select=None):
@@ -1057,9 +1058,32 @@ class Window(QMainWindow):
                             f"{row_armor.total_penetration_chance_range_pct[1]:.0f}%)"
                             if (ammo.get("penetration_deviation") or 0) > 0
                             else f"{row_armor.total_penetration_chance_pct:.1f}%")
-            vals=[r.distance_m,f"{r.drop_cm:+.2f}",f"{vertical:+.2f} {unit}",f"{r.wind_drift_cm:+.2f}",f"{wind:+.2f} {unit}",f"{r.velocity_mps:.1f}",f"{r.velocity_retained_pct:.1f}%",f"{r.damage_at_range:.1f}" if r.damage_at_range is not None else "Unknown",f"{r.penetration_at_range:.1f}" if r.penetration_at_range is not None else "Unknown",armor_pass,armor_guarantee,body_pass,f"{r.energy_j:.0f}" if r.energy_j is not None else "Unknown",f"{r.flight_time_s:.3f}"]
+            outcomes=estimate_ammo_hit_outcomes(ammo)
+            projectile_label=str(outcomes.projectile_count)+("*" if outcomes.projectile_count_assumed else "")
+            frag_label=(
+                "Unknown" if outcomes.at_least_one_fragment_pct is None
+                else f"{outcomes.at_least_one_fragment_pct:.1f}%"
+            )
+            expected_frag_label=(
+                "Unknown" if outcomes.expected_fragments_per_shot is None
+                else f"{outcomes.expected_fragments_per_shot:.2f}"
+            )
+            ricochet_label=(
+                "Unknown" if outcomes.ricochet_chance_per_projectile_pct is None
+                else f"{outcomes.ricochet_chance_per_projectile_pct:.1f}%"
+            )
+            vals=[r.distance_m,f"{r.drop_cm:+.2f}",f"{vertical:+.2f} {unit}",f"{r.wind_drift_cm:+.2f}",f"{wind:+.2f} {unit}",f"{r.velocity_mps:.1f}",f"{r.velocity_retained_pct:.1f}%",f"{r.damage_at_range:.1f}" if r.damage_at_range is not None else "Unknown",f"{r.penetration_at_range:.1f}" if r.penetration_at_range is not None else "Unknown",armor_pass,armor_guarantee,body_pass,projectile_label,frag_label,expected_frag_label,ricochet_label,f"{r.energy_j:.0f}" if r.energy_j is not None else "Unknown",f"{r.flight_time_s:.3f}"]
             for j,v in enumerate(vals):
-                item=QTableWidgetItem(str(v)); item.setTextAlignment(Qt.AlignmentFlag.AlignCenter); self.table.setItem(i,j,item)
+                item=QTableWidgetItem(str(v)); item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if j in (12,13,14,15):
+                    item.setToolTip(
+                        "Source ammunition event probability. Fragmentation ≥1/shot uses independent "
+                        "per-projectile trials; expected fragments are count × source chance. A * means "
+                        "projectile count was unavailable and one projectile was assumed. These values "
+                        "are not combined into damage or armor penetration because BSG's event ordering "
+                        "and fragment damage rules are not fully modeled."
+                    )
+                self.table.setItem(i,j,item)
         self.table.resizeColumnsToContents()
 
 if __name__=="__main__":
