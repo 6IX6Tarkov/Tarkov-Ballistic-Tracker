@@ -23,6 +23,7 @@ Single-page PySide6 desktop ballistic workspace.
 - RK4 numerical point-mass trajectory integration with BC-scaled drag, gravity, crosswind, and still-air zeroing.
 - Range-by-range velocity retention, empirical range-adjusted damage/penetration, and impact kinetic energy when projectile mass is supplied.
 - Layered armor reference calculator with up to three ordered layers, armor class/material/durability inputs, manual impact-zone coverage, configurable blunt-damage estimate, and expected per-layer durability loss.
+- Range table evaluates estimated all-layer penetration probability at every distance using the selected armor configuration.
 - Add and maintain ammunition reference entries locally.
 
 ## Game data
