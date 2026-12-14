@@ -6,11 +6,13 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
 from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers
+from ballistics.compatibility import load_parts, weapon_items, barrel_items, muzzle_items
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
 USER_DATA.mkdir(parents=True, exist_ok=True)
 DB=USER_DATA/"ammunition.json"
+PARTS_CACHE=USER_DATA/"weapon_parts.json"
 if not DB.exists():
     shutil.copy2(BUNDLE_ROOT/"data"/"ammunition.json", DB)
 
@@ -36,8 +38,8 @@ class Plot(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle("Tarkov Ballistic Tracker"); self.resize(1420,940)
-        self.ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.rows=[]
-        self.build(); self.refresh_ammo(); self.calculate()
+        self.ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.rows=[]; self.parts=[]
+        self.build(); self.refresh_ammo(); self.refresh_parts(show_message=False); self.calculate()
     def build(self):
         self.setStyleSheet("""
         QWidget{background:#0c1219;color:#e6edf3;font-family:'Segoe UI';font-size:10pt}
@@ -76,14 +78,21 @@ class Window(QMainWindow):
         self.bc=QDoubleSpinBox(); self.bc.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.bc.setRange(.05,2); self.bc.setDecimals(3)
         self.hob=QDoubleSpinBox(); self.hob.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.hob.setRange(0,150); self.hob.setSuffix(" mm"); self.hob.setValue(35)
         self.zero=QSpinBox(); self.zero.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.zero.setRange(25,2000); self.zero.setValue(100); self.zero.setSingleStep(25)
-        self.weapon_name=QLineEdit(); self.weapon_name.setPlaceholderText("e.g. HK 416")
+        self.weapon_name=QComboBox(); self.weapon_name.setMinimumWidth(230); self.weapon_name.addItem("Refresh game data to load weapons", None)
+        self.weapon_name.currentIndexChanged.connect(self.weapon_changed)
+        self.barrel_part=QComboBox(); self.barrel_part.setMinimumWidth(230); self.barrel_part.addItem("Select a weapon first", None)
+        self.barrel_part.currentIndexChanged.connect(self.barrel_changed)
         self.barrel_length=QSpinBox(); self.barrel_length.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_length.setRange(0,1000); self.barrel_length.setSuffix(" mm")
         self.barrel_mod=QDoubleSpinBox(); self.barrel_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_mod.setRange(-99,100); self.barrel_mod.setDecimals(2); self.barrel_mod.setSuffix(" %")
-        self.muzzle_device=QLineEdit(); self.muzzle_device.setPlaceholderText("e.g. suppressor / brake")
+        self.muzzle_device=QComboBox(); self.muzzle_device.setMinimumWidth(230); self.muzzle_device.addItem("Select a barrel first", None)
         self.muzzle_mod=QDoubleSpinBox(); self.muzzle_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.muzzle_mod.setRange(-99,100); self.muzzle_mod.setDecimals(2); self.muzzle_mod.setSuffix(" %")
         self.weapon_mod=QDoubleSpinBox(); self.weapon_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.weapon_mod.setRange(-99,100); self.weapon_mod.setDecimals(2); self.weapon_mod.setSuffix(" %")
         self.final_velocity=QLabel("—"); self.final_velocity.setStyleSheet("font-size:13pt;font-weight:700;color:#e4b45f")
-        for label,widget in [("Weapon",self.weapon_name),("Barrel length",self.barrel_length),("Barrel velocity modifier",self.barrel_mod),("Muzzle device",self.muzzle_device),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Height over bore",self.hob),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
+        self.game_mode=QComboBox(); self.game_mode.addItems(["PVP","PVE"])
+        refresh_parts_button=QPushButton("↻ Refresh compatible parts")
+        refresh_parts_button.clicked.connect(lambda: self.refresh_parts(refresh=True))
+        w.addRow("Game mode",self.game_mode); w.addRow(refresh_parts_button)
+        for label,widget in [("Weapon",self.weapon_name),("Compatible barrel",self.barrel_part),("Barrel length (manual)",self.barrel_length),("Barrel velocity modifier",self.barrel_mod),("Compatible muzzle device",self.muzzle_device),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Height over bore",self.hob),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
         for control in (self.vel,self.barrel_mod,self.muzzle_mod,self.weapon_mod):
             control.valueChanged.connect(self.update_effective_velocity)
         grid.addWidget(weapon,0,1)
@@ -121,6 +130,45 @@ class Window(QMainWindow):
         self.ammo_note.setText(f'{x.get("caliber","")} • Damage {x.get("damage") if x.get("damage") is not None else "unknown"} • Pen {x.get("penetration") if x.get("penetration") is not None else "unknown"} • {x.get("source","")}')
         self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
         self.update_effective_velocity()
+    def refresh_parts(self,refresh=False,show_message=True):
+        try:
+            mode=self.game_mode.currentText()
+            cache=USER_DATA/f"weapon_parts_{mode.lower()}.json"
+            self.parts=load_parts(cache,mode,refresh=refresh)
+            weapons=weapon_items(self.parts)
+            self.weapon_name.blockSignals(True); self.weapon_name.clear()
+            self.weapon_name.addItem("Select weapon",None)
+            for item in weapons:self.weapon_name.addItem(item.get("name") or "Unnamed weapon",item)
+            self.weapon_name.blockSignals(False)
+            self.weapon_changed()
+            self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS")
+        except Exception as exc:
+            self.parts=[]
+            self.weapon_name.clear(); self.weapon_name.addItem("Game data unavailable",None)
+            self.barrel_part.clear(); self.barrel_part.addItem("Refresh game data first",None)
+            self.muzzle_device.clear(); self.muzzle_device.addItem("Select a compatible barrel first",None)
+            self.status.setText("GAME DATA UNAVAILABLE")
+            if show_message:
+                QMessageBox.warning(self,"Weapon database unavailable",f"Could not load Tarkov.dev weapon data. Check your connection and try Refresh.\n\n{exc}")
+
+    def weapon_changed(self,*_):
+        weapon=self.weapon_name.currentData()
+        self.barrel_part.blockSignals(True); self.barrel_part.clear()
+        self.barrel_part.addItem("Select compatible barrel",None)
+        if weapon:
+            for item in barrel_items(weapon,self.parts):
+                self.barrel_part.addItem(item.get("name") or "Unnamed barrel",item)
+        self.barrel_part.blockSignals(False)
+        self.barrel_changed()
+
+    def barrel_changed(self,*_):
+        barrel=self.barrel_part.currentData()
+        self.muzzle_device.clear()
+        self.muzzle_device.addItem("Select compatible muzzle device",None)
+        if barrel:
+            for item in muzzle_items(barrel,self.parts):
+                self.muzzle_device.addItem(item.get("name") or "Unnamed muzzle device",item)
+
     def update_effective_velocity(self,*_):
         try:
             final=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
