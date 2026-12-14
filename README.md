@@ -21,7 +21,7 @@ Single-page PySide6 desktop ballistic workspace.
 - Manual velocity-modifier inputs; attachment fitment does not imply a muzzle-velocity effect.
 - Ballistic coefficient, height over bore, zero, range interval, maximum distance and crosswind controls.
 - RK4 numerical point-mass trajectory integration with BC-scaled drag, gravity, crosswind, and still-air zeroing.
-- Per-ammunition drag calibration: fit the empirical drag scale to a measured in-game projectile velocity at a known range; calibration is saved locally and applied to subsequent trajectory/terminal-stat calculations.
+- Per-ammunition drag calibration: fit the empirical drag scale to measured in-game projectile velocities. The engine supports a least-squares multi-range fit (at least two distinct distances), reducing single-range overfitting; the current desktop control still exposes the original single-range workflow. Calibration is saved locally and applied to subsequent trajectory/terminal-stat calculations.
 - Range-by-range velocity retention, empirical range-adjusted damage/penetration, and impact kinetic energy when projectile mass is supplied.
 - Battlestate's published +15 guaranteed-penetration rule is shown separately from the community-derived chance estimate. It uses the approximate intact effective durability (armor class × 10), scaled by remaining durability, and reports only the first armor layer because subsequent-layer penetration loss is not yet modeled.
 - Body-hitbox threshold checks in the DOPE table: the published threshold of 20 is applied to head, forearm, shoulder, calf and thigh hitboxes; unpublished thresholds remain unknown rather than guessed.
