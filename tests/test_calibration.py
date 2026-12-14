@@ -65,6 +65,7 @@ class CalibrationMetadataTests(unittest.TestCase):
     def test_missing_or_invalid_terminal_inputs_fail_closed(self):
         self.assertFalse(terminal_calibration_matches({},None,40,.35,900,1.0,2.0))
         record={
+            "model_version":TERMINAL_CALIBRATION_MODEL_VERSION,
             "base_damage":50,"base_penetration":40,"ballistic_coefficient":.35,
             "muzzle_velocity_mps":900,"drag_scale":1.0,
             "drag_velocity_exponent":4.5,"damage_exponent":.91,
