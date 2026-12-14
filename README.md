@@ -8,7 +8,9 @@ Single-page PySide6 desktop ballistic workspace.
 3. Launch with `py main.py` or double-click `run_tracker.bat`.
 
 ## Features
-- Ammunition selector and add-round dialog.
+- Live ammunition list extracted from current Tarkov.dev PVP/PVE item data, including initial speed, ballistic coefficient, damage, penetration, projectile count, bullet mass/diameter, and ammo accuracy/recoil modifiers where supplied.
+- Ammunition choices are filtered by the selected weapon's explicit allowed-ammo IDs when the game data provides them.
+- Current API ammunition values take precedence over same-named local entries; user-added rounds remain available as fallbacks.
 - Weapon selector backed by Tarkov.dev item data.
 - Recursive attachment-slot selectors: each selected part reveals its own supported slots (barrel, muzzle, handguard, rail, stock, grip, optic mount, and other slots exposed by the game data).
 - Every slot is filtered by the selected parent part's explicit allowed-item and allowed-category filters. Changing a parent clears its descendants, and unknown compatibility is not treated as a match.
@@ -22,14 +24,17 @@ Single-page PySide6 desktop ballistic workspace.
 - Add and maintain ammunition reference entries locally.
 
 ## Game data
-The app reads the public Tarkov.dev JSON item feeds (`/regular/items` or `/pve/items`) and the matching English translation feed. It caches the joined item records under the user's application data folder so the attachment browser can work without downloading the full dataset every launch. Use **Refresh compatible parts** after a game-data update.
+The app reads the public Tarkov.dev JSON item feeds (`/regular/items` or `/pve/items`) and the matching English translation feed. It caches the joined item records under the user's application data folder so the attachment browser and ammunition selector can work without downloading the full dataset every launch. Use **Refresh compatible parts** after a game-data update.
 
-Tarkov.dev is a community-maintained data source. Slot compatibility is only as complete as the current source records. Parts with missing or inconclusive slot filters are deliberately omitted rather than shown as compatible.
+Tarkov.dev is a community-maintained data source. Slot compatibility is only as complete as the current source records. Parts with missing or inconclusive slot filters are deliberately omitted rather than shown as compatible. Ammunition is extracted from item properties; absent velocity or ballistic-coefficient fields remain unknown rather than being fabricated.
 
 ## Weapon build statistics
 The live build panel aggregates the selected weapon and installed attachments using the Tarkov.dev item fields. Ergonomics and weight are shown as additive values; vertical and horizontal recoil apply the combined attachment recoil modifier to the weapon baseline. Accuracy is shown as the combined accuracy modifier rather than a fabricated MOA value. Missing source stats remain marked unavailable. The panel does not include player skills, armour penalties, durability effects, or other raid-condition modifiers. Treat calculated build values as a reference and verify them in-game.
 
-## Accuracy\nThe calculator is an approximate point-mass model using a simplified G1-like drag curve. It is not an exact Escape from Tarkov simulation. Starter ammunition figures are unverified reference inputs. Barrel length is captured as configuration information but is not converted into a guessed velocity change. HOB uses the entered weapon rail-to-bore height, ring height and optic tube diameter; it is not inferred from barrel length or muzzle-device selection. Muzzle-device and other weapon velocity modifiers remain manual inputs; the app does not invent velocity effects for attachments that only change recoil, ergonomics, accuracy, or weight. Verify all values in the current game build. CSV export and setup save/load controls are intentionally omitted.
+## Ballistic model limitations
+The calculator is an approximate point-mass model using a simplified drag curve. It is not an exact Escape from Tarkov simulation. The Tarkov.dev ballistic coefficient is passed into the model as a model input, but the drag curve itself is not a verified reproduction of BSG's internal projectile simulation. Starter and user-entered ammunition values are not treated as authoritative when live data is available. Barrel length is captured as configuration information but is not converted into a guessed velocity change. HOB uses the entered weapon rail-to-bore height, ring height and optic tube diameter; it is not inferred from barrel length or muzzle-device selection. Muzzle-device and other weapon velocity modifiers remain manual inputs; the app does not invent velocity effects for attachments that only change recoil, ergonomics, accuracy, or weight. Verify all values in the current game build.
+
+CSV export and setup save/load controls are intentionally omitted.
 
 ## Tests
-Run `py -m unittest discover -s tests -v`. Weapon build aggregation has dedicated tests in `tests/test_build_stats.py`.
+Run `py -m unittest discover -s tests -v`. Ammunition normalization, weapon build aggregation, attachment compatibility, HOB geometry and trajectory calculations have dedicated tests.
