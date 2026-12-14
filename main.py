@@ -146,7 +146,7 @@ class Window(QMainWindow):
         calibration_note.setWordWrap(True); calibration_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
         calibration_form.addRow(calibration_note)
         root.addWidget(calibration_box)
-                armor_box=QGroupBox("ARMOR INTERACTION / COMMUNITY-DATAMINED REFERENCE")
+        armor_box=QGroupBox("ARMOR INTERACTION / COMMUNITY-DATAMINED REFERENCE")
         armor_form=QFormLayout(armor_box)
         self.armor_class=QComboBox()
         for level in range(1,7): self.armor_class.addItem(f"Class {level}",level)
