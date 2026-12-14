@@ -51,10 +51,26 @@ class DopeRow:
 
 
 def _drag(speed, bc, drag_scale=1.0, velocity_exponent=2.0):
-    # Empirical BC-scaled curve. Replace with measured Tarkov calibration data.
-    coefficient = (.00000042 if speed > 1200 else .00000048 if speed > 900
-                   else .00000058 if speed > 600 else .00000072 if speed > 300
-                   else .00000095)
+    # Continuous interpolation of the empirical starter profile. These knots
+    # are not a verified BSG drag table; measured per-ammo fits must calibrate it.
+    anchors = (
+        (150.0, .00000095),
+        (450.0, .00000072),
+        (750.0, .00000058),
+        (1050.0, .00000048),
+        (1350.0, .00000042),
+    )
+    if speed <= anchors[0][0]:
+        coefficient = anchors[0][1]
+    elif speed >= anchors[-1][0]:
+        coefficient = anchors[-1][1]
+    else:
+        coefficient = anchors[-1][1]
+        for (low_speed, low_value), (high_speed, high_value) in zip(anchors, anchors[1:]):
+            if speed <= high_speed:
+                fraction = (speed - low_speed) / (high_speed - low_speed)
+                coefficient = low_value + (high_value - low_value) * fraction
+                break
     return (drag_scale * coefficient * speed * speed
             * (speed / 900.0) ** (velocity_exponent - 2.0) / max(bc, .05))
 
