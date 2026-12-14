@@ -10,6 +10,15 @@ from .penetration import calculate_armor_interaction, penetration_chance_bounds_
 
 
 @dataclass(frozen=True)
+class RepeatedHitRow:
+    shot_number: int
+    penetration_chance_pct: float
+    penetration_chance_range_pct: tuple[float, float]
+    expected_health_damage: float
+    layer_durability_pct: tuple[float, ...]
+
+
+@dataclass(frozen=True)
 class LayeredArmorResult:
     total_penetration_chance_pct: float
     expected_health_damage: float
@@ -104,3 +113,48 @@ def calculate_layered_armor_interaction(
         total_penetration_chance_range_pct=(total_range[0] * 100, total_range[1] * 100),
         layer_penetration_chance_ranges_pct=tuple(probability_ranges),
     )
+
+
+
+def simulate_repeated_hits(
+    penetration, damage, layers, shots=5, coverage_pct=100.0,
+    blunt_damage_pct=0.0, penetration_deviation=0.0
+):
+    """Estimate successive hits as armor wears using expected durability loss.
+
+    Each layer must provide max_durability in durability points. This is an
+    expected-value simulation: it updates each layer by expected durability
+    loss per shot, not a random per-raid hit outcome. Penetration power is held
+    constant across armor layers because BSG's exact per-layer loss formula is
+    not published.
+    """
+    if isinstance(shots, bool) or int(shots) != shots or not 1 <= int(shots) <= 100:
+        raise ValueError("Shot count must be an integer from 1 to 100.")
+    current = []
+    for layer in layers:
+        maximum = float(layer.get("max_durability", 0))
+        if not math.isfinite(maximum) or maximum <= 0:
+            raise ValueError("Every layer needs a verified positive maximum durability.")
+        item = dict(layer)
+        item["durability_pct"] = float(layer["durability_pct"])
+        current.append(item)
+    history = []
+    for number in range(1, int(shots) + 1):
+        result = calculate_layered_armor_interaction(
+            penetration, damage, current, coverage_pct, blunt_damage_pct,
+            penetration_deviation
+        )
+        history.append(RepeatedHitRow(
+            shot_number=number,
+            penetration_chance_pct=result.total_penetration_chance_pct,
+            penetration_chance_range_pct=result.total_penetration_chance_range_pct,
+            expected_health_damage=result.expected_health_damage,
+            layer_durability_pct=tuple(layer["durability_pct"] for layer in current),
+        ))
+        for index, layer in enumerate(current):
+            loss = result.expected_durability_loss[index]
+            max_durability = float(layer["max_durability"])
+            layer["durability_pct"] = max(
+                0.0, layer["durability_pct"] - loss / max_durability * 100.0
+            )
+    return tuple(history)
