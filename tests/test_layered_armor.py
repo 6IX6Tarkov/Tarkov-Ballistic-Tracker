@@ -1,5 +1,5 @@
 import unittest
-from ballistics.layered_armor import (calculate_layered_armor_interaction, simulate_repeated_hits, simulate_repeated_hits_monte_carlo)
+from ballistics.layered_armor import (calculate_layered_armor_interaction, simulate_repeated_hits, simulate_repeated_hits_monte_carlo, simulate_shot_outcomes_monte_carlo)
 from ballistics.penetration import penetration_chance_bounds_pct
 
 
@@ -141,6 +141,56 @@ class LayeredArmorTests(unittest.TestCase):
     def test_monte_carlo_requires_verified_layer_durability(self):
         with self.assertRaisesRegex(ValueError,"maximum durability"):
             simulate_repeated_hits_monte_carlo(35,50,[self.layer],simulations=10)
+
+    def test_10000_shot_outcomes_are_reproducible_and_counts_reconcile(self):
+        layer=dict(self.layer,max_durability=50)
+        kwargs=dict(
+            penetration=35,damage=50,layers=[layer],simulations=10000,
+            coverage_pct=85,blunt_damage_pct=15,penetration_deviation=4,
+            projectile_count=8,fragmentation_probability=.1,
+            ricochet_probability=.02,seed=2026,
+        )
+        first=simulate_shot_outcomes_monte_carlo(**kwargs)
+        second=simulate_shot_outcomes_monte_carlo(**kwargs)
+        self.assertEqual(first,second)
+        self.assertEqual(first.shots_simulated,10000)
+        self.assertEqual(first.all_layer_pass_count+first.blocked_count,10000)
+        self.assertEqual(first.uncovered_count+first.blocked_count+
+                         (first.all_layer_pass_count-first.uncovered_count),10000)
+        self.assertLessEqual(first.damage_percentiles[0],first.damage_percentiles[1])
+        self.assertLessEqual(first.damage_percentiles[1],first.damage_percentiles[2])
+        self.assertIsNotNone(first.fragmented_shot_count)
+        self.assertGreater(first.mean_fragments_per_shot,0)
+        self.assertGreater(first.ricochet_shot_count,0)
+        self.assertEqual(layer["durability_pct"],100)
+
+    def test_10000_shot_outcomes_report_uncovered_hits_separately(self):
+        layer=dict(self.layer,max_durability=50)
+        result=simulate_shot_outcomes_monte_carlo(
+            35,50,[layer],simulations=10000,coverage_pct=0,seed=11
+        )
+        self.assertEqual(result.uncovered_count,10000)
+        self.assertEqual(result.all_layer_pass_count,10000)
+        self.assertEqual(result.blocked_count,0)
+        self.assertEqual(result.mean_damage_per_shot,50)
+        self.assertEqual(result.damage_percentiles,(50,50,50))
+
+    def test_10000_shot_outcomes_report_unknown_event_probabilities_as_unknown(self):
+        layer=dict(self.layer,max_durability=50)
+        result=simulate_shot_outcomes_monte_carlo(
+            0,50,[layer],simulations=100,blunt_damage_pct=20,seed=3
+        )
+        self.assertEqual(result.blocked_count,100)
+        self.assertEqual(result.all_layer_pass_rate_pct,0)
+        self.assertIsNone(result.fragmented_shots_rate_pct)
+        self.assertIsNone(result.mean_fragments_per_shot)
+        self.assertIsNone(result.ricochet_shots_rate_pct)
+
+    def test_single_shot_monte_carlo_rejects_invalid_event_probability(self):
+        with self.assertRaisesRegex(ValueError,"Fragmentation probability"):
+            simulate_shot_outcomes_monte_carlo(
+                35,50,[],simulations=10,fragmentation_probability=1.1
+            )
 
     def test_invalid_coverage_rejected(self):
         with self.assertRaises(ValueError):
