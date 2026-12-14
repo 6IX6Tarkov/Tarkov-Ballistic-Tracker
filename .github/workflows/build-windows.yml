@@ -16,9 +16,10 @@ concurrency:
 
 jobs:
   build-windows:
-    # Pin the runner image so an image rollout cannot silently change the
-    # Python/PyInstaller environment between builds.
-    runs-on: windows-2022
+    # Use GitHub's maintained Windows hosted-runner alias. The previous
+    # successful package build used windows-latest; keep the known-good label
+    # while collecting diagnostics for failures that occur before job steps.
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - name: Check out repository
