@@ -257,6 +257,7 @@ class Window(QMainWindow):
         self.armor_layer3_max_durability=QDoubleSpinBox(); self.armor_layer3_max_durability.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_layer3_max_durability.setRange(1,1000); self.armor_layer3_max_durability.setValue(100); self.armor_layer3_max_durability.setSuffix(" pts")
         self.armor_repeat_shots=QSpinBox(); self.armor_repeat_shots.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_repeat_shots.setRange(1,100); self.armor_repeat_shots.setValue(5); self.armor_repeat_shots.setSuffix(" hits")
         self.armor_wear_result=QLabel("Enter verified maximum durability to estimate successive hits.")
+        self.armor_wear_result.setWordWrap(True)
         self.armor_coverage=QDoubleSpinBox(); self.armor_coverage.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_coverage.setRange(0,100); self.armor_coverage.setSuffix(" %"); self.armor_coverage.setValue(100)
         self.armor_blunt=QDoubleSpinBox(); self.armor_blunt.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_blunt.setRange(0,100); self.armor_blunt.setSuffix(" %"); self.armor_blunt.setValue(0)
         self.armor_pen_result=QLabel("Calculate a shot to estimate penetration.")
