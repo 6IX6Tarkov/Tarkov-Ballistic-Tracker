@@ -163,8 +163,8 @@ def calibrate_drag_scale(muzzle_velocity_mps, ballistic_coefficient, distance_m,
     values = (muzzle_velocity_mps, ballistic_coefficient, distance_m, measured_velocity_mps)
     if not all(math.isfinite(v) for v in values):
         raise ValueError("Calibration inputs must be finite.")
-    if min(values) <= 0 or measured_velocity_mps >= muzzle_velocity_mps:
-        raise ValueError("Measured velocity must be positive and below muzzle velocity.")
+    if min(values) <= 0:
+        raise ValueError("Measured velocity and calibration inputs must be positive.")
     low, high = .001, 100.0
     slow = velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m, high)
     fast = velocity_at_range(muzzle_velocity_mps, ballistic_coefficient, distance_m, low)
@@ -224,10 +224,9 @@ def calibrate_terminal_falloff_exponents(
     for velocity, damage, penetration in samples:
         if (not all(math.isfinite(value) and value > 0
                     for value in (velocity, damage, penetration))
-                or velocity >= muzzle_velocity_mps
                 or damage > base_damage or penetration > base_penetration):
-            raise ValueError("Impact velocities must be positive and below muzzle velocity; observed stats must be positive and no greater than base stats.")
-        x = math.log(velocity / muzzle_velocity_mps)
+            raise ValueError("Impact velocities and observed terminal stats must be positive; observed stats cannot exceed base stats.")
+        x = math.log(min(1.0, velocity / muzzle_velocity_mps))
         damage_points.append((x, math.log(damage / base_damage)))
         penetration_points.append((x, math.log(penetration / base_penetration)))
 
@@ -334,9 +333,9 @@ def drag_fit_diagnostics(muzzle_velocity_mps, ballistic_coefficient, measurement
     if not samples:
         raise ValueError("At least one measurement is required for fit diagnostics.")
     if any(not math.isfinite(distance) or not math.isfinite(velocity)
-           or distance <= 0 or velocity <= 0 or velocity >= muzzle_velocity_mps
+           or distance <= 0 or velocity <= 0
            for distance, velocity in samples):
-        raise ValueError("Each range and measured velocity must be finite and positive; velocity must be below muzzle velocity.")
+        raise ValueError("Each range and measured velocity must be finite and positive.")
     residuals = []
     for distance, measured in samples:
         modeled = velocity_at_range(
@@ -373,9 +372,8 @@ def calibrate_drag_curve_multi(muzzle_velocity_mps, ballistic_coefficient, measu
         raise ValueError("At least three distinct measured ranges are required to fit drag-curve shape.")
     if not all(math.isfinite(value) for pair in samples for value in pair):
         raise ValueError("Drag curve measurements must be finite.")
-    if any(distance<=0 or velocity<=0 or velocity>=muzzle_velocity_mps
-           for distance,velocity in samples):
-        raise ValueError("Each measured range and velocity must be positive; velocity must be below muzzle velocity.")
+    if any(distance<=0 or velocity<=0 for distance,velocity in samples):
+        raise ValueError("Each measured range and velocity must be positive.")
     if max(distance for distance,_ in samples)-min(distance for distance,_ in samples)<100:
         raise ValueError("Drag-shape fitting needs at least 100 m of measurement range span.")
     if max(velocity for _,velocity in samples)-min(velocity for _,velocity in samples)<2.0:
@@ -447,8 +445,8 @@ def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient,
     if len(samples) < 2:
         raise ValueError("At least two measured ranges are required.")
     if any(not math.isfinite(d) or not math.isfinite(v) or d <= 0 or v <= 0
-           or v >= muzzle_velocity_mps for d, v in samples):
-        raise ValueError("Each range and measured velocity must be finite and positive; velocity must be below muzzle velocity.")
+           for d, v in samples):
+        raise ValueError("Each range and measured velocity must be finite and positive.")
     if len({d for d, _ in samples}) != len(samples):
         raise ValueError("Measurement distances must be unique.")
 
