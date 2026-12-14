@@ -323,6 +323,7 @@ class Window(QMainWindow):
                     math.isclose(float(terminal_fit["drag_scale"]),self.drag_scale,rel_tol=1e-5,abs_tol=1e-6)
                     and math.isclose(float(terminal_fit["base_damage"]),float(x["damage"]),rel_tol=1e-6,abs_tol=1e-6)
                     and math.isclose(float(terminal_fit["base_penetration"]),float(x["penetration"]),rel_tol=1e-6,abs_tol=1e-6)
+                    and math.isclose(float(terminal_fit["ballistic_coefficient"]),self.bc.value(),rel_tol=1e-6,abs_tol=1e-6)
                 )
             except (KeyError,TypeError,ValueError,OverflowError):
                 fit_valid=False
@@ -798,6 +799,7 @@ class Window(QMainWindow):
                 "drag_scale":self.drag_scale,
                 "base_damage":float(base_damage),
                 "base_penetration":float(base_penetration),
+                "ballistic_coefficient":self.bc.value(),
             }
             write_json_atomic(TERMINAL_CALIBRATION_DB,self.terminal_calibrations)
             self.damage_falloff_exponent=fit["damage_exponent"]
