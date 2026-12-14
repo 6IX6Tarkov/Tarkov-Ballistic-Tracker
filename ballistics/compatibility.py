@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import urllib.request
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -10,9 +11,24 @@ API_BASE = "https://json.tarkov.dev"
 
 
 def _request_json(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "TarkovBallisticTracker/1.0"})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8"))
+    """Fetch a Tarkov.dev JSON feed with a short retry for transient CDN failures."""
+    last_error = None
+    for attempt in range(3):
+        try:
+            request = urllib.request.Request(url, headers={
+                "User-Agent": "TarkovBallisticTracker/1.1",
+                "Accept": "application/json",
+            })
+            with urllib.request.urlopen(request, timeout=45) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            if not isinstance(payload, (dict, list)):
+                raise ValueError(f"Unexpected JSON payload from {url}")
+            return payload
+        except Exception as exc:
+            last_error = exc
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"Could not download {url} after 3 attempts: {last_error}") from last_error
 
 
 def _data_mapping(payload):
@@ -66,12 +82,24 @@ def load_parts(cache_path: Path, game_mode: str = "PVP", refresh: bool = False):
         except (OSError, json.JSONDecodeError):
             pass
 
-    raw_items = _request_json(f"{API_BASE}/{mode}/items")
-    raw_translations = _request_json(f"{API_BASE}/{mode}/items_en")
-    translations = _data_mapping(raw_translations)
-    items = _items_from_payload(raw_items, translations)
-    if not items:
-        raise ValueError("Tarkov.dev returned no usable item records.")
+    try:
+        raw_items = _request_json(f"{API_BASE}/{mode}/items")
+        raw_translations = _request_json(f"{API_BASE}/{mode}/items_en")
+        translations = _data_mapping(raw_translations)
+        items = _items_from_payload(raw_items, translations)
+        if not items:
+            raise ValueError("Tarkov.dev returned no usable item records; response shape may have changed.")
+    except Exception as exc:
+        # Preserve a previously downloaded cache if a forced refresh is interrupted.
+        if cache_path.exists():
+            try:
+                cached = json.loads(cache_path.read_text(encoding="utf-8"))
+                cached_items = cached.get("items") if isinstance(cached, dict) else None
+                if isinstance(cached_items, list) and cached_items:
+                    return cached_items
+            except (OSError, json.JSONDecodeError):
+                pass
+        raise RuntimeError(f"Game data download failed ({type(exc).__name__}): {exc}") from exc
     cache_path.write_text(json.dumps({
         "game_mode": mode,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
