@@ -991,10 +991,11 @@ class Window(QMainWindow):
                 self.armor_wear_result.setText(
                     f"Expected-value wear: after {last.shot_number} hits, "
                     f"{last.penetration_chance_pct:.1f}% all-layer pass (starts "
-                    f"{first.penetration_chance_pct:.1f}%) • {remaining}. "
-                    f"1,000-run simulation: mean {monte.mean_damage_per_shot:.1f} damage/hit; "
-                    f"total damage P5/P50/P95 {low:.1f}/{median:.1f}/{high:.1f}; "
-                    f"full-pass rate {monte.full_penetration_rate_pct:.1f}%."
+                    f"{first.penetration_chance_pct:.1f}%) • {remaining}.\n"
+                    f"Monte Carlo (1,000 sequences): mean {monte.mean_damage_per_shot:.1f} "
+                    f"damage/hit; total damage P5/P50/P95 "
+                    f"{low:.1f}/{median:.1f}/{high:.1f}; shot-level all-layer pass "
+                    f"{monte.full_penetration_rate_pct:.1f}%."
                 )
                 self.armor_wear_result.setToolTip(
                     "The stochastic estimate samples each shot's penetration outcome and armor wear. "
