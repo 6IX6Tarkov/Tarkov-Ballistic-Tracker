@@ -45,7 +45,11 @@ def ammunition_items(items):
 def compatible_ammunition(weapon, ammunition):
     """Filter ammo by explicit weapon allowedAmmo IDs when that list exists."""
     props = (weapon or {}).get("properties") or {}
+    if not isinstance(props, dict):
+        return list(ammunition or [])
     allowed = props.get("allowedAmmo") or []
+    if not isinstance(allowed, list):
+        allowed = []
     allowed_ids = {
         str(value.get("id") or value.get("_id") or "") if isinstance(value, dict) else str(value)
         for value in allowed
@@ -61,7 +65,7 @@ def compatible_ammunition(weapon, ammunition):
 
 def merge_ammunition(live, user):
     """Prefer current API values; retain user-entered rounds absent from live data."""
-    merged = list(live or [])
+    merged = [item for item in (live or []) if isinstance(item, dict)]
     live_ids = {str(item.get("id")) for item in merged if item.get("id")}
     live_names = {str(item.get("name") or "").casefold() for item in merged}
     for item in user or []:
