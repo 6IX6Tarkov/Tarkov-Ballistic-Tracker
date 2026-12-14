@@ -458,10 +458,18 @@ class Window(QMainWindow):
         slots=profile.get("armor_slots") or []
         ricochet=profile.get("ricochet") or {}
         ricochet_note=f" • Helmet ricochet params: {ricochet}" if ricochet else ""
+        unknown_fields=[]
+        if profile.get("armor_class") is None:
+            unknown_fields.append("class unavailable; manual class remains active")
+        if profile.get("durability") is None:
+            unknown_fields.append("durability unavailable; manual maximum remains active")
+        if not profile.get("material"):
+            unknown_fields.append("material unavailable; manual material remains active")
+        manual_note=(" • " + "; ".join(unknown_fields)) if unknown_fields else ""
         self.armor_zones_note.setText(
             f"Live Tarkov.dev profile • Class {profile.get('armor_class') or 'unknown'}"
             f" • Base durability {profile.get('durability') or 'unknown'}"
-            f" • Zones: {zones} • Armor slots: {len(slots)}{ricochet_note}"
+            f" • Zones: {zones} • Armor slots: {len(slots)}{ricochet_note}{manual_note}"
         )
     def effective_armor_coverage(self):
         profile=self.armor_item.currentData() if hasattr(self,"armor_item") else None
