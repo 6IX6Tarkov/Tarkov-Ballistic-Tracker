@@ -58,6 +58,17 @@ class AmmunitionTests(unittest.TestCase):
         self.assertIsNone(result["penetration_deviation"])
         self.assertEqual(result["projectile_count"],8)
 
+    def test_boolean_values_are_not_accepted_as_numeric_ammo_stats(self):
+        result=ammunition_items([{
+            "id":"bool-ammo","name":"Boolean Ammo","types":["ammo"],
+            "properties":{"initialSpeed":True,"ballisticCoeficient":False,
+                          "fragmentationChance":True,"projectileCount":True},
+        }])[0]
+        self.assertIsNone(result["velocity_mps"])
+        self.assertIsNone(result["bc"])
+        self.assertIsNone(result["fragmentation_chance"])
+        self.assertIsNone(result["projectile_count"])
+
     def test_fractional_or_excessive_projectile_count_is_unknown(self):
         for count in (2.5,0,101,float("inf")):
             with self.subTest(count=count):
