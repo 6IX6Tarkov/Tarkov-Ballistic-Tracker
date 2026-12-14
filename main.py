@@ -218,7 +218,7 @@ class Window(QMainWindow):
         calibration_form.addRow("Multi-range measurements (distance m, velocity m/s)",self.calibration_points)
         calibration_form.addRow(calibrate_button)
         calibration_form.addRow("Active calibration",self.drag_cal_status)
-        calibration_note=QLabel("Enter controlled in-game measurements as distance, velocity pairs. Three or more distinct ranges spanning at least 100 m and 2 m/s fit both drag scale and a speed-dependent drag-shape exponent; two ranges fit scale only; an empty box uses the single-point fallback. Fits are saved per ammunition item and invalidated if its ballistic coefficient changes. Use verified measurements, not guessed values.")
+        calibration_note=QLabel("Enter controlled in-game measurements as distance, velocity pairs. Three or more distinct ranges spanning at least 100 m and 2 m/s fit both drag scale and a speed-dependent drag-shape exponent; two ranges fit scale only; an empty box uses the single-point fallback. Fits are saved per ammunition item and invalidated if its ballistic coefficient changes. Use verified measurements from repeatable no-wind or standardized-wind tests, not guessed values.")
         calibration_note.setWordWrap(True); calibration_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
         calibration_form.addRow(calibration_note)
         root.addWidget(calibration_box)
@@ -241,7 +241,7 @@ class Window(QMainWindow):
         terminal_note=QLabel(
             "Enter damage and penetration values measured at known ranges for the selected round. "
             "The app converts each range to modeled impact velocity, then fits separate velocity-falloff "
-            "exponents. Use controlled tests and verified weapon/attachment velocity; this does not "
+            "exponents. Use controlled no-wind or standardized-wind tests and verified weapon/attachment velocity; this does not "
             "discover BSG's formula automatically."
         )
         terminal_note.setWordWrap(True); terminal_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
