@@ -7,6 +7,8 @@ DT = 0.002
 
 
 def apply_velocity_modifiers(base_velocity_mps, *modifiers_pct):
+    if any(isinstance(value, bool) for value in (base_velocity_mps,) + tuple(modifiers_pct)):
+        raise ValueError("Velocity and modifiers must be numeric values, not booleans.")
     try:
         values = tuple(float(value) for value in (base_velocity_mps,) + tuple(modifiers_pct))
     except (TypeError, ValueError, OverflowError) as exc:
