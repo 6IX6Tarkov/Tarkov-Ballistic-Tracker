@@ -1,5 +1,5 @@
 import unittest
-from ballistics.armor_data import armor_items
+from ballistics.armor_data import armor_items, effective_coverage_pct
 
 
 class ArmorDataTests(unittest.TestCase):
@@ -32,6 +32,14 @@ class ArmorDataTests(unittest.TestCase):
 
     def test_ignores_non_armor_items(self):
         self.assertEqual(armor_items([{"id": "gun", "types": ["gun"], "properties": {}}]), [])
+
+    def test_unprotected_selected_zone_has_zero_armor_coverage(self):
+        profile = {"zones": ["Thorax", "Stomach"]}
+        self.assertEqual(effective_coverage_pct(profile, "Head", 85), 0)
+        self.assertEqual(effective_coverage_pct(profile, "thorax", 85), 85)
+
+    def test_unknown_zone_uses_manual_coverage(self):
+        self.assertEqual(effective_coverage_pct({"zones": []}, "Head", 65), 65)
 
     def test_unknown_fields_stay_unknown(self):
         result = armor_items([{"id": "a", "types": ["armor"], "properties": {}}])
