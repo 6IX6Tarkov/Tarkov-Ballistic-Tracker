@@ -158,6 +158,7 @@ def slot_items(slot, items):
     return sorted(result, key=lambda item: str(item.get("name") or item.get("shortName") or "").casefold())
 
 
+
 def weapon_items(items):
     return sorted(
         [item for item in items if "gun" in (item.get("types") or [])],
