@@ -162,6 +162,7 @@ class LayeredArmorTests(unittest.TestCase):
             first.all_layer_pass_rate_pct,
             first.all_layer_pass_count/10000*100,
         )
+        self.assertEqual(sum(first.layer_block_counts),first.blocked_count)
         self.assertLessEqual(first.damage_percentiles[0],first.damage_percentiles[1])
         self.assertLessEqual(first.damage_percentiles[1],first.damage_percentiles[2])
         self.assertIsNotNone(first.fragmented_shot_count)
