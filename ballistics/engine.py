@@ -226,6 +226,39 @@ def calculate_dope(shot):
     return rows
 
 
+
+def drag_fit_diagnostics(muzzle_velocity_mps, ballistic_coefficient, measurements, drag_scale):
+    """Report residual quality for a fitted drag scale without hiding model error."""
+    values = (muzzle_velocity_mps, ballistic_coefficient, drag_scale)
+    if not all(math.isfinite(value) and value > 0 for value in values):
+        raise ValueError("Muzzle velocity, ballistic coefficient and drag scale must be finite and positive.")
+    try:
+        samples = tuple((float(distance), float(velocity)) for distance, velocity in measurements)
+    except (TypeError, ValueError):
+        raise ValueError("Measurements must be (distance, velocity) pairs.")
+    if not samples:
+        raise ValueError("At least one measurement is required for fit diagnostics.")
+    if any(not math.isfinite(distance) or not math.isfinite(velocity)
+           or distance <= 0 or velocity <= 0 or velocity >= muzzle_velocity_mps
+           for distance, velocity in samples):
+        raise ValueError("Each range and measured velocity must be finite and positive; velocity must be below muzzle velocity.")
+    residuals = []
+    for distance, measured in samples:
+        modeled = velocity_at_range(
+            muzzle_velocity_mps, ballistic_coefficient, distance, drag_scale
+        )
+        if not math.isfinite(modeled) or modeled <= 0:
+            raise ValueError(f"The model did not reach {distance:g} m.")
+        residuals.append(modeled - measured)
+    absolute = [abs(value) for value in residuals]
+    return {
+        "sample_count": len(samples),
+        "rmse_mps": math.sqrt(sum(value * value for value in residuals) / len(residuals)),
+        "max_absolute_error_mps": max(absolute),
+        "residuals_mps": tuple(residuals),
+    }
+
+
 def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient, measurements):
     """Fit one drag multiplier to multiple (distance_m, measured_velocity_mps) pairs.
 
