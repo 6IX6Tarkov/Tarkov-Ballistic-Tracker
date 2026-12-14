@@ -499,7 +499,7 @@ class Window(QMainWindow):
         zone=self.armor_hit_zone.currentData() if hasattr(self,"armor_hit_zone") else None
         return effective_coverage_pct(profile,zone,self.armor_coverage.value())
     def refresh_parts(self,refresh=False,show_message=True):
-        if self._parts_loader is not None and self._parts_loader.isRunning():
+        if self._parts_loader is not None:
             self._pending_parts_refresh=(bool(refresh),bool(show_message))
             self.status.setText("GAME DATA REFRESH RUNNING • NEXT REFRESH QUEUED")
             return
@@ -513,14 +513,17 @@ class Window(QMainWindow):
         worker.failed.connect(
             lambda message,notify=show_message:self._apply_game_data_failure(message,notify)
         )
-        worker.finished.connect(self._parts_worker_finished)
+        worker.finished.connect(
+            lambda finished_worker=worker:self._parts_worker_finished(finished_worker)
+        )
         worker.start()
 
-    def _parts_worker_finished(self):
-        worker=self.sender()
-        if worker is self._parts_loader:
-            self._parts_loader=None
-            worker.deleteLater()
+    def _parts_worker_finished(self,worker):
+        was_current=worker is self._parts_loader
+        worker.deleteLater()
+        if not was_current:
+            return
+        self._parts_loader=None
         pending=self._pending_parts_refresh
         self._pending_parts_refresh=None
         if pending:
