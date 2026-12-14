@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
-from ballistics.engine import Shot, calculate_dope
+from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
@@ -76,7 +76,16 @@ class Window(QMainWindow):
         self.bc=QDoubleSpinBox(); self.bc.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.bc.setRange(.05,2); self.bc.setDecimals(3)
         self.hob=QDoubleSpinBox(); self.hob.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.hob.setRange(0,150); self.hob.setSuffix(" mm"); self.hob.setValue(35)
         self.zero=QSpinBox(); self.zero.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.zero.setRange(25,2000); self.zero.setValue(100); self.zero.setSingleStep(25)
-        for label,widget in [("Muzzle velocity",self.vel),("Ballistic coefficient",self.bc),("Height over bore",self.hob),("Zero distance",self.zero)]: w.addRow(label,widget)
+        self.weapon_name=QLineEdit(); self.weapon_name.setPlaceholderText("e.g. HK 416")
+        self.barrel_length=QSpinBox(); self.barrel_length.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_length.setRange(0,1000); self.barrel_length.setSuffix(" mm")
+        self.barrel_mod=QDoubleSpinBox(); self.barrel_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_mod.setRange(-99,100); self.barrel_mod.setDecimals(2); self.barrel_mod.setSuffix(" %")
+        self.muzzle_device=QLineEdit(); self.muzzle_device.setPlaceholderText("e.g. suppressor / brake")
+        self.muzzle_mod=QDoubleSpinBox(); self.muzzle_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.muzzle_mod.setRange(-99,100); self.muzzle_mod.setDecimals(2); self.muzzle_mod.setSuffix(" %")
+        self.weapon_mod=QDoubleSpinBox(); self.weapon_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.weapon_mod.setRange(-99,100); self.weapon_mod.setDecimals(2); self.weapon_mod.setSuffix(" %")
+        self.final_velocity=QLabel("—"); self.final_velocity.setStyleSheet("font-size:13pt;font-weight:700;color:#e4b45f")
+        for label,widget in [("Weapon",self.weapon_name),("Barrel length",self.barrel_length),("Barrel velocity modifier",self.barrel_mod),("Muzzle device",self.muzzle_device),("Muzzle velocity modifier",self.muzzle_mod),("Other weapon velocity stat",self.weapon_mod),("Ammo base velocity",self.vel),("Ballistic coefficient",self.bc),("Height over bore",self.hob),("Zero distance",self.zero),("Calculated muzzle velocity",self.final_velocity)]: w.addRow(label,widget)
+        for control in (self.vel,self.barrel_mod,self.muzzle_mod,self.weapon_mod):
+            control.valueChanged.connect(self.update_effective_velocity)
         grid.addWidget(weapon,0,1)
         env=QGroupBox("RANGE & ENVIRONMENT"); f=QFormLayout(env)
         self.maximum=QSpinBox(); self.maximum.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.maximum.setRange(100,2000); self.maximum.setValue(1000); self.maximum.setSingleStep(100)
@@ -95,7 +104,7 @@ class Window(QMainWindow):
         chart=QGroupBox("TRAJECTORY PROFILE  /  DROP"); cl=QVBoxLayout(chart); self.plot=Plot(); cl.addWidget(self.plot); root.addWidget(chart)
         tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,7)
         self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
-        note=QLabel("ACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammo values are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
+        note=QLabel("WEAPON MODIFIERS: Final muzzle velocity applies the entered barrel, muzzle-device and other weapon velocity percentages to the ammunition base velocity. Barrel length is informational; enter the matching in-game velocity modifier rather than relying on a guessed conversion. Accuracy, recoil and ergonomics do not alter this trajectory model.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
         scroll.setWidget(page); self.setCentralWidget(scroll)
     def refresh_ammo(self,select=None):
         self.round.blockSignals(True); self.round.clear()
@@ -111,6 +120,13 @@ class Window(QMainWindow):
         self.bc.setValue(float(x.get("bc") or .35))
         self.ammo_note.setText(f'{x.get("caliber","")} • Damage {x.get("damage") if x.get("damage") is not None else "unknown"} • Pen {x.get("penetration") if x.get("penetration") is not None else "unknown"} • {x.get("source","")}')
         self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
+        self.update_effective_velocity()
+    def update_effective_velocity(self,*_):
+        try:
+            final=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
+            self.final_velocity.setText(f"{final:.1f} m/s")
+        except ValueError:
+            self.final_velocity.setText("INVALID MODIFIERS")
     def add_round(self):
         d=QDialog(self); d.setWindowTitle("Add ammunition"); form=QFormLayout(d)
         name=QLineEdit(); caliber=QLineEdit(); vel=QDoubleSpinBox(); vel.setRange(0,2000); vel.setSuffix(" m/s")
@@ -127,10 +143,11 @@ class Window(QMainWindow):
         try:
             x=self.round.currentData()
             if not x or not x.get("velocity_mps"):raise ValueError("This round has no muzzle velocity. Enter a verified value first.")
-            shot=Shot(self.vel.value(),self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value())
+            final_velocity=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
+            shot=Shot(final_velocity,self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value())
             self.rows=calculate_dope(shot); self.plot.rows=self.rows; self.plot.update(); self.fill_table()
             end=self.rows[-1]
-            for lab,val in zip(self.metrics,[f"{self.zero.value()} m",f"{self.vel.value():.0f} m/s",f"{end.drop_cm:+.1f} cm",f"{end.wind_drift_cm:+.1f} cm"]):lab.setText(val)
+            for lab,val in zip(self.metrics,[f"{self.zero.value()} m",f"{final_velocity:.1f} m/s",f"{end.drop_cm:+.1f} cm",f"{end.wind_drift_cm:+.1f} cm"]):lab.setText(val)
             self.status.setText(f"CALCULATED • {len(self.rows)} POINTS")
         except (ValueError,RuntimeError) as e:self.status.setText("CHECK INPUTS"); QMessageBox.warning(self,"Calculation unavailable",str(e))
     def fill_table(self,*_):
