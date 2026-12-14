@@ -244,14 +244,37 @@ def calibrate_drag_scale_multi(muzzle_velocity_mps, ballistic_coefficient, measu
     if len({d for d, _ in samples}) != len(samples):
         raise ValueError("Measurement distances must be unique.")
 
-    low, high = math.log(.001), math.log(100.0)
+    # Reject measurements that the current drag model cannot reproduce
+    # anywhere inside the supported calibration interval. Without this check,
+    # an impossible data point can silently drive the optimizer to a boundary.
+    min_scale, max_scale = .001, 100.0
+    for distance, measured in samples:
+        fastest = velocity_at_range(
+            muzzle_velocity_mps, ballistic_coefficient, distance, min_scale
+        )
+        slowest = velocity_at_range(
+            muzzle_velocity_mps, ballistic_coefficient, distance, max_scale
+        )
+        if slowest > measured or measured > fastest or fastest <= 0:
+            raise ValueError(
+                f"Measurement at {distance:g} m ({measured:g} m/s) is outside "
+                f"the model's supported velocity range ({slowest:g}–{fastest:g} m/s)."
+            )
+
+    low, high = math.log(min_scale), math.log(max_scale)
     ratio = (math.sqrt(5.0) - 1.0) / 2.0
 
     def loss(log_scale):
         scale = math.exp(log_scale)
-        return sum((velocity_at_range(muzzle_velocity_mps, ballistic_coefficient,
-                                      distance, scale) - measured) ** 2
-                   for distance, measured in samples)
+        residuals = []
+        for distance, measured in samples:
+            modeled = velocity_at_range(
+                muzzle_velocity_mps, ballistic_coefficient, distance, scale
+            )
+            if not math.isfinite(modeled) or modeled <= 0:
+                return math.inf
+            residuals.append((modeled - measured) ** 2)
+        return sum(residuals)
 
     x1 = high - ratio * (high - low)
     x2 = low + ratio * (high - low)
