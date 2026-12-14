@@ -67,3 +67,15 @@ The layered armor model accepts an optional `penetration_loss_pct` for each armo
 ### Game data cache freshness and offline behavior
 
 PVP and PVE item caches are considered fresh for 12 hours. Older or timestamp-less caches trigger a Tarkov.dev refresh. Network requests use bounded retries and timeouts; if refresh fails but a prior cache exists, the app keeps the cached items available and marks the game-data status as **STALE CACHE** with the last known fetch timestamp. Cache writes are atomic so an interrupted refresh does not replace a usable cache with a partial file. A stale cache is a fallback, not a claim that its item stats match the current patch.
+
+
+## Live ammunition Monte Carlo benchmark
+
+Run a fresh benchmark against the current Tarkov.dev ammunition feed (PVP by default):
+
+```powershell
+py scripts/benchmark_live_ammo.py --mode PVP --simulations 10000 --output reports/ammo_benchmark_pvp.json
+py scripts/benchmark_live_ammo.py --mode PVE --simulations 10000 --output reports/ammo_benchmark_pve.json
+```
+
+Each eligible round receives five independent 10,000-trial scenarios: Class 4 penetration, Class 6 blocked-impact testing, uncovered impacts, fragmentation events, and ricochet events. Fragmentation and ricochet scenarios run only when the live record supplies the relevant probability. Missing damage or penetration excludes a round from armor-outcome trials and records the reason; missing velocity or BC does not prevent armor-outcome testing, but remains unknown in the report. Missing armor-damage percentage uses a clearly flagged 100% fallback because the armor primitive requires a numeric input. The Class 4/Class 6 ceramic reference plate and 15% blocked blunt-damage setting are controlled comparison assumptions, not a claim about a specific in-game armor item. Fragmentation and ricochet remain independent source-probability event rolls, not damage or directional collision resolution. The report includes every source ammo record, eligible/skipped counts, source stats, per-scenario outcomes and the exact seed. These results are reproducible community-model estimates, not in-game validation.
