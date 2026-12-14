@@ -88,7 +88,7 @@ class Window(QMainWindow):
         self.muzzle_mod=QDoubleSpinBox(); self.muzzle_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.muzzle_mod.setRange(-99,100); self.muzzle_mod.setDecimals(2); self.muzzle_mod.setSuffix(" %")
         self.weapon_mod=QDoubleSpinBox(); self.weapon_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.weapon_mod.setRange(-99,100); self.weapon_mod.setDecimals(2); self.weapon_mod.setSuffix(" %")
         self.final_velocity=QLabel("—"); self.final_velocity.setStyleSheet("font-size:13pt;font-weight:700;color:#e4b45f")
-        self.game_mode=QComboBox(); self.game_mode.addItems(["PVP","PVE"])
+        self.game_mode=QComboBox(); self.game_mode.addItems(["PVP","PVE"]); self.game_mode.currentTextChanged.connect(lambda _mode: self.refresh_parts(show_message=False))
         refresh_parts_button=QPushButton("↻ Refresh compatible parts")
         refresh_parts_button.clicked.connect(lambda: self.refresh_parts(refresh=True))
         w.addRow("Game mode",self.game_mode); w.addRow(refresh_parts_button)
