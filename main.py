@@ -157,7 +157,7 @@ class Window(QMainWindow):
         chart=QGroupBox("TRAJECTORY PROFILE  /  DROP"); cl=QVBoxLayout(chart); self.plot=Plot(); cl.addWidget(self.plot); root.addWidget(chart)
         tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,7)
         self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
-        note=QLabel("WEAPON SETUP: Record gun, barrel length, muzzle device and scope. Height over bore is calculated as weapon rail-to-bore height + ring height + half the scope tube diameter. Tarkov.dev does not publish reliable physical rail-to-bore dimensions, so enter that weapon-specific measurement; ring height is measured from rail surface to scope tube centerline. Barrel length and muzzle device do not independently determine HOB. Velocity modifiers remain separate manual inputs.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
+        note=QLabel("WEAPON SETUP: Record gun, barrel length, muzzle device and scope. Height over bore is calculated as weapon rail-to-bore height + ring height + half the scope tube diameter. Tarkov.dev does not publish reliable physical rail-to-bore dimensions, so enter that weapon-specific measurement; ring height is measured from the rail surface to the bottom of the scope tube. Barrel length and muzzle device do not independently determine HOB. Velocity modifiers remain separate manual inputs.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
         scroll.setWidget(page); self.setCentralWidget(scroll)
     def refresh_ammo(self,select=None):
         previous=self.round.currentData() if self.round.count() else None
@@ -180,7 +180,8 @@ class Window(QMainWindow):
             self.bc.setValue(float(x["bc"]))
             bc_note=f'BC {float(x["bc"]):.3f}'
         else:
-            bc_note=f'BC not supplied • using editable model input {self.bc.value():.3f}'
+            self.bc.setValue(.35)
+            bc_note='BC not supplied • .350 is a clearly marked placeholder; replace with a verified value'
         extra=[]
         if x.get("accuracy_modifier") is not None: extra.append(f'Acc {x["accuracy_modifier"]*100:+.1f}%')
         if x.get("recoil_modifier") is not None: extra.append(f'Recoil {x["recoil_modifier"]*100:+.1f}%')
@@ -211,6 +212,10 @@ class Window(QMainWindow):
             self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS")
         except Exception as exc:
             self.parts=[]
+            self.live_ammo=[]
+            self.ammo=merge_ammunition([],self.user_ammo)
+            self.filtered_ammo=self.ammo
+            self.refresh_ammo()
             self.weapon_name.blockSignals(True); self.weapon_name.clear()
             self.weapon_name.addItem("Game data unavailable — type gun name",None)
             self.weapon_name.setEditable(True)
