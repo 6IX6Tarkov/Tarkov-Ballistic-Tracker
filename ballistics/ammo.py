@@ -96,6 +96,8 @@ def merge_ammunition(live, user):
 
 
 def _number(value):
+    if isinstance(value, bool):
+        return None
     try:
         number = float(value) if value is not None else None
     except (TypeError, ValueError, OverflowError):
