@@ -12,6 +12,7 @@ from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
 from ballistics.layered_armor import calculate_layered_armor_interaction, simulate_repeated_hits
 from ballistics.body_hitboxes import KNOWN_BODY_HITBOX_THRESHOLDS, evaluate_body_hitbox
+from ballistics.guaranteed_penetration import evaluate_guaranteed_armor_penetration
 from ballistics.armor_data import armor_items, effective_coverage_pct
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -239,8 +240,8 @@ class Window(QMainWindow):
             lay=QVBoxLayout(box); lab=QLabel(caption); lab.setStyleSheet("color:#91a2b2;font-size:8pt"); val=QLabel("—"); val.setStyleSheet("font-size:17pt;font-weight:700;color:#e4b45f"); lay.addWidget(lab); lay.addWidget(val); cards.addWidget(box); self.metrics.append(val)
         root.addLayout(cards)
         chart=QGroupBox("TRAJECTORY PROFILE  /  DROP"); cl=QVBoxLayout(chart); self.plot=Plot(); cl.addWidget(self.plot); root.addWidget(chart)
-        tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,13)
-        self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Retained %","Damage*","Pen*","Armor pass*","Body pass*","Energy J","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
+        tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,14)
+        self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Retained %","Damage*","Pen*","Armor chance*","Armor guarantee*","Body pass*","Energy J","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
         note=QLabel("WEAPON SETUP: Record gun, barrel length, muzzle device and scope. Height over bore is calculated as weapon rail-to-bore height + ring height + half the scope tube diameter. Tarkov.dev does not publish reliable physical rail-to-bore dimensions, so enter that weapon-specific measurement; ring height is measured from the rail surface to the bottom of the scope tube. Barrel length and muzzle device do not independently determine HOB. Velocity modifiers remain separate manual inputs.\\n\\nACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammunition and manually entered modifiers are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
         scroll.setWidget(page); self.setCentralWidget(scroll)
     def refresh_ammo(self,select=None):
@@ -605,6 +606,11 @@ class Window(QMainWindow):
                         "material":self.armor_layer3_material.currentData(),
                         "armor_damage_pct":self.armor_damage_pct.value(),
                         "max_durability":self.armor_layer3_max_durability.value()})
+                guarantee=evaluate_guaranteed_armor_penetration(
+                    terminal.penetration_at_range if terminal.penetration_at_range is not None else x["penetration"],
+                    self.armor_class.currentData(), self.armor_durability.value(),
+                    x.get("penetration_deviation") or 0
+                )
                 armor=calculate_layered_armor_interaction(
                     terminal.penetration_at_range if terminal.penetration_at_range is not None else x["penetration"],
                     terminal.damage_at_range if terminal.damage_at_range is not None else x["damage"],
@@ -617,7 +623,8 @@ class Window(QMainWindow):
                 self.armor_pen_result.setText(
                     f"{armor.total_penetration_chance_pct:.1f}% nominal "
                     f"({armor.total_penetration_chance_range_pct[0]:.1f}–"
-                    f"{armor.total_penetration_chance_range_pct[1]:.1f}% pen bounds) "
+                    f"{armor.total_penetration_chance_range_pct[1]:.1f}% pen bounds) • "
+                    f"guarantee check: {guarantee.status} (threshold {guarantee.guaranteed_threshold:.1f}) "
                     f"at {terminal.distance_m} m • layer chances: "
                     f"{', '.join(f'{v:.1f}%' for v in armor.layer_penetration_chances_pct)}"
                 )
@@ -657,9 +664,14 @@ class Window(QMainWindow):
         for i,r in enumerate(self.rows):
             vertical=r.hold_mil if unit=="MIL" else r.hold_moa; wind=r.wind_mil if unit=="MIL" else r.wind_mil*3.43775
             armor_pass="Unknown"
+            armor_guarantee="Unknown"
             body_pass="Unknown"
             ammo=self.round.currentData()
             if ammo and r.penetration_at_range is not None:
+                guarantee=evaluate_guaranteed_armor_penetration(
+                    r.penetration_at_range, self.armor_class.currentData(),
+                    self.armor_durability.value(), ammo.get("penetration_deviation") or 0)
+                armor_guarantee=guarantee.status
                 body_check=evaluate_body_hitbox(r.penetration_at_range, self.body_hitbox.currentText(), ammo.get("penetration_deviation") or 0)
                 body_pass=body_check.status
             if ammo and r.damage_at_range is not None and r.penetration_at_range is not None:
@@ -686,7 +698,7 @@ class Window(QMainWindow):
                             f"{row_armor.total_penetration_chance_range_pct[1]:.0f}%)"
                             if (ammo.get("penetration_deviation") or 0) > 0
                             else f"{row_armor.total_penetration_chance_pct:.1f}%")
-            vals=[r.distance_m,f"{r.drop_cm:+.2f}",f"{vertical:+.2f} {unit}",f"{r.wind_drift_cm:+.2f}",f"{wind:+.2f} {unit}",f"{r.velocity_mps:.1f}",f"{r.velocity_retained_pct:.1f}%",f"{r.damage_at_range:.1f}" if r.damage_at_range is not None else "Unknown",f"{r.penetration_at_range:.1f}" if r.penetration_at_range is not None else "Unknown",armor_pass,body_pass,f"{r.energy_j:.0f}" if r.energy_j is not None else "Unknown",f"{r.flight_time_s:.3f}"]
+            vals=[r.distance_m,f"{r.drop_cm:+.2f}",f"{vertical:+.2f} {unit}",f"{r.wind_drift_cm:+.2f}",f"{wind:+.2f} {unit}",f"{r.velocity_mps:.1f}",f"{r.velocity_retained_pct:.1f}%",f"{r.damage_at_range:.1f}" if r.damage_at_range is not None else "Unknown",f"{r.penetration_at_range:.1f}" if r.penetration_at_range is not None else "Unknown",armor_pass,armor_guarantee,body_pass,f"{r.energy_j:.0f}" if r.energy_j is not None else "Unknown",f"{r.flight_time_s:.3f}"]
             for j,v in enumerate(vals):
                 item=QTableWidgetItem(str(v)); item.setTextAlignment(Qt.AlignmentFlag.AlignCenter); self.table.setItem(i,j,item)
         self.table.resizeColumnsToContents()
