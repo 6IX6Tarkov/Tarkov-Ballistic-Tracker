@@ -312,7 +312,7 @@ class Window(QMainWindow):
             ("Expected blunt damage",self.armor_blunt_result),("Expected durability loss / hit",self.armor_durability_result),
             ("Consecutive hit estimate",self.armor_repeat_shots),("Armor wear progression",self.armor_wear_result)]:
             armor_form.addRow(label,widget)
-        armor_note=QLabel("Layered reference estimate. Penetration-power deviation is shown as lower/upper bounds; the distribution inside the range is unknown, so no guessed probability is applied. Coverage and blunt damage are manual assumptions. Does not model BSG's actual penetration loss through layers, armor hitboxes, plate zones, armor class transitions, or fragmentation/ricochet.")
+        armor_note=QLabel("Layered reference estimate. Penetration-power deviation is shown as lower/upper bounds; the distribution inside the range is unknown, so no guessed probability is applied. Coverage and blunt damage are manual assumptions. 10,000 independent one-shot trials also report pass/block, damage percentiles, per-layer blocks, fragmentation and ricochet events. They do not model BSG's hidden layer loss, armor hitboxes, plate zones, armor class transitions, fragment damage or directional ricochet.")
         armor_note.setWordWrap(True); armor_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
         armor_form.addRow(armor_note)
         root.addWidget(armor_box)
