@@ -499,10 +499,15 @@ class Window(QMainWindow):
             self.weapon_changed()
             stale_cache=any(item.get("_cache_stale") for item in self.parts)
             fetched_at=next((item.get("_cache_fetched_at") for item in self.parts if item.get("_cache_fetched_at")),None)
+            cache_warning=next((item.get("_cache_warning") for item in self.parts if item.get("_cache_warning")),None)
             if stale_cache:
                 self.status.setStyleSheet("color:#e4b45f;font-weight:700")
                 self.status.setText(f"STALE CACHE • {len(weapons)} WEAPONS • {len(self.live_armor)} ARMOR ITEMS")
                 self.status.setToolTip(f"Tarkov.dev could not be reached. Using older cached game data from {fetched_at or 'an unknown date'}. Retry Refresh when online.")
+            elif cache_warning:
+                self.status.setStyleSheet("color:#e4b45f;font-weight:700")
+                self.status.setText(f"GAME DATA READY • CACHE NOT SAVED • {len(weapons)} WEAPONS")
+                self.status.setToolTip(f"Fresh Tarkov.dev data is active, but local cache persistence failed: {cache_warning}")
             else:
                 self.status.setStyleSheet("color:#91c89b;font-weight:700")
                 self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS • {len(self.live_armor)} ARMOR ITEMS")
