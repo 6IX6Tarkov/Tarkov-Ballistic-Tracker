@@ -1,31 +1,32 @@
-"""Approximate point-mass ballistics engine; not an exact Tarkov simulation."""
-from dataclasses import dataclass
+"""RK4 point-mass trajectory approximation; not BSG's proprietary simulation."""
+from dataclasses import dataclass, replace
 import math
 
-GRAVITY=9.80665
+GRAVITY = 9.80665
+DT = 0.002
+
 
 def apply_velocity_modifiers(base_velocity_mps, *modifiers_pct):
-    """Apply additive in-game muzzle-velocity percentage modifiers to ammo velocity."""
-    values=(base_velocity_mps,)+tuple(modifiers_pct)
-    if not all(math.isfinite(value) for value in values):
+    values = (base_velocity_mps,) + tuple(modifiers_pct)
+    if not all(math.isfinite(v) for v in values):
         raise ValueError("Velocity and modifiers must be finite numbers.")
-    if base_velocity_mps<=0:
-        raise ValueError("Base muzzle velocity must be greater than zero.")
-    total_modifier=sum(modifiers_pct)
-    if total_modifier<=-100:
-        raise ValueError("Combined muzzle-velocity modifier must be greater than -100%.")
-    return base_velocity_mps*(1+total_modifier/100)
+    if base_velocity_mps <= 0 or sum(modifiers_pct) <= -100:
+        raise ValueError("Invalid base velocity or combined velocity modifier.")
+    return base_velocity_mps * (1 + sum(modifiers_pct) / 100)
+
 
 @dataclass(frozen=True)
 class Shot:
     muzzle_velocity_mps: float
-    ballistic_coefficient: float=.35
-    zero_m: int=100
-    height_over_bore_mm: float=35.0
-    range_step_m: int=25
-    max_range_m: int=1000
-    wind_mps: float=0.0
-    wind_angle_deg: float=90.0
+    ballistic_coefficient: float = .35
+    zero_m: int = 100
+    height_over_bore_mm: float = 35.0
+    range_step_m: int = 25
+    max_range_m: int = 1000
+    wind_mps: float = 0.0
+    wind_angle_deg: float = 90.0
+    bullet_mass_g: float | None = None
+
 
 @dataclass(frozen=True)
 class DopeRow:
@@ -37,54 +38,107 @@ class DopeRow:
     wind_mil: float
     velocity_mps: float
     flight_time_s: float
+    energy_j: float | None
+    velocity_retained_pct: float
 
-def _drag(speed,bc):
-    if speed<=0:return 0.0
-    coefficient=(.00000042 if speed>1200 else .00000048 if speed>900 else .00000058 if speed>600 else .00000072 if speed>300 else .00000095)
-    return coefficient*speed*speed/max(bc,.05)
 
-def _integrate(shot,elevation,distances):
-    x,y,z=0.0,-shot.height_over_bore_mm/1000.0,0.0
-    vx=shot.muzzle_velocity_mps*math.cos(elevation); vy=shot.muzzle_velocity_mps*math.sin(elevation); vz=0.0
-    crosswind=shot.wind_mps*math.sin(math.radians(shot.wind_angle_deg))
-    dt=.001; t=0.0; wanted=sorted(set(distances)); result={}; index=0
-    previous=(x,y,z,t,shot.muzzle_velocity_mps)
-    while x<wanted[-1]+1 and vx>1 and t<20:
-        relative=math.sqrt(vx*vx+vy*vy+(vz-crosswind)**2)
-        drag=_drag(relative,shot.ballistic_coefficient)
-        vx+=(-drag*vx/relative)*dt
-        vy+=(-GRAVITY-drag*vy/relative)*dt
-        vz+=(-drag*(vz-crosswind)/relative)*dt
-        x+=vx*dt; y+=vy*dt; z+=vz*dt; t+=dt
-        current=(x,y,z,t,math.sqrt(vx*vx+vy*vy+vz*vz))
-        while index<len(wanted) and x>=wanted[index]:
-            target=wanted[index]; span=current[0]-previous[0]
-            f=0 if span<=0 else (target-previous[0])/span
-            result[target]=tuple(a+(b-a)*f for a,b in zip(previous[1:],current[1:]))
-            index+=1
-        previous=current
-        if index>=len(wanted):break
+def _drag(speed, bc):
+    # Empirical BC-scaled curve. Replace with measured Tarkov calibration data.
+    coefficient = (.00000042 if speed > 1200 else .00000048 if speed > 900
+                   else .00000058 if speed > 600 else .00000072 if speed > 300
+                   else .00000095)
+    return coefficient * speed * speed / max(bc, .05)
+
+
+def _derivative(s, bc, wind):
+    x, y, z, vx, vy, vz = s
+    speed = math.sqrt(vx*vx + vy*vy + (vz-wind)**2)
+    if speed <= 1e-9:
+        return (vx, vy, vz, 0.0, -GRAVITY, 0.0)
+    drag = _drag(speed, bc)
+    return (vx, vy, vz, -drag*vx/speed,
+            -GRAVITY-drag*vy/speed, -drag*(vz-wind)/speed)
+
+
+def _plus(s, k, scale):
+    return tuple(a + b*scale for a, b in zip(s, k))
+
+
+def _rk4(s, bc, wind):
+    k1 = _derivative(s, bc, wind)
+    k2 = _derivative(_plus(s, k1, DT/2), bc, wind)
+    k3 = _derivative(_plus(s, k2, DT/2), bc, wind)
+    k4 = _derivative(_plus(s, k3, DT), bc, wind)
+    return tuple(a + DT*(b+2*c+2*d+e)/6
+                 for a,b,c,d,e in zip(s,k1,k2,k3,k4))
+
+
+def _integrate(shot, elevation, distances):
+    s = (0.0, -shot.height_over_bore_mm/1000, 0.0,
+         shot.muzzle_velocity_mps*math.cos(elevation),
+         shot.muzzle_velocity_mps*math.sin(elevation), 0.0)
+    wind = shot.wind_mps*math.sin(math.radians(shot.wind_angle_deg))
+    targets, result, index, t = sorted(set(distances)), {}, 0, 0.0
+    prev = (s[0],s[1],s[2],t,math.sqrt(s[3]**2+s[4]**2+s[5]**2))
+    while s[0] < targets[-1]+1 and s[3] > 1 and t < 30:
+        s = _rk4(s, shot.ballistic_coefficient, wind)
+        t += DT
+        speed = math.sqrt(s[3]**2+s[4]**2+s[5]**2)
+        cur = (s[0],s[1],s[2],t,speed)
+        while index < len(targets) and s[0] >= targets[index]:
+            d = targets[index]
+            fraction = (d-prev[0])/(cur[0]-prev[0]) if cur[0] > prev[0] else 0
+            result[d] = tuple(a+(b-a)*fraction for a,b in zip(prev[1:],cur[1:]))
+            index += 1
+        prev = cur
+        if index == len(targets):
+            break
     return result
 
+
 def calculate_dope(shot):
-    if not math.isfinite(shot.muzzle_velocity_mps) or shot.muzzle_velocity_mps<=0:raise ValueError("Muzzle velocity must be greater than zero.")
-    if not math.isfinite(shot.ballistic_coefficient) or shot.ballistic_coefficient<=0:raise ValueError("Ballistic coefficient must be greater than zero.")
-    if shot.range_step_m<=0 or shot.max_range_m<shot.range_step_m:raise ValueError("Maximum range must be at least one range step.")
-    if shot.zero_m<=0 or shot.zero_m>shot.max_range_m:raise ValueError("Zero distance must be between 1 m and maximum range.")
-    if shot.height_over_bore_mm<0 or shot.wind_mps<0:raise ValueError("Height over bore and wind speed cannot be negative.")
-    distances=list(range(shot.range_step_m,shot.max_range_m+1,shot.range_step_m))
-    if shot.zero_m not in distances:distances.append(shot.zero_m)
+    vals = (shot.muzzle_velocity_mps, shot.ballistic_coefficient,
+            shot.height_over_bore_mm, shot.wind_mps, shot.wind_angle_deg)
+    if not all(math.isfinite(v) for v in vals):
+        raise ValueError("Shot inputs must be finite.")
+    if shot.muzzle_velocity_mps <= 0 or shot.ballistic_coefficient <= 0:
+        raise ValueError("Velocity and ballistic coefficient must be positive.")
+    if shot.range_step_m <= 0 or shot.max_range_m < shot.range_step_m:
+        raise ValueError("Maximum range must be at least one range step.")
+    if shot.zero_m <= 0 or shot.zero_m > shot.max_range_m:
+        raise ValueError("Zero must be within the selected range.")
+    if shot.height_over_bore_mm < 0 or shot.wind_mps < 0:
+        raise ValueError("HOB and wind cannot be negative.")
+    if shot.bullet_mass_g is not None and (
+        not math.isfinite(shot.bullet_mass_g) or shot.bullet_mass_g <= 0
+    ):
+        raise ValueError("Projectile mass must be positive when supplied.")
+
+    distances = list(range(shot.range_step_m, shot.max_range_m+1, shot.range_step_m))
+    if shot.zero_m not in distances:
+        distances.append(shot.zero_m)
     distances.sort()
-    low,high=-.02,.20
-    for _ in range(36):
-        mid=(low+high)/2; probe=_integrate(shot,mid,[shot.zero_m])
-        if shot.zero_m not in probe:raise ValueError("Projectile did not reach the selected zero distance.")
-        if probe[shot.zero_m][0]<0:low=mid
-        else:high=mid
-    path=_integrate(shot,(low+high)/2,distances); rows=[]
-    for distance in distances:
-        if distance not in path:continue
-        y,z,time_s,velocity=path[distance]
-        angle=math.atan2(-y,distance); wind_angle=math.atan2(-z,distance)
-        rows.append(DopeRow(distance,-y*100,angle*1000,angle*180*60/math.pi,z*100,wind_angle*1000,velocity,time_s))
+    # Zero is established in calm air. Crosswind changes the shot, not the sight setting.
+    calm = replace(shot, wind_mps=0.0)
+    low, high = -.02, .20
+    for _ in range(42):
+        mid = (low+high)/2
+        probe = _integrate(calm, mid, [shot.zero_m])
+        if shot.zero_m not in probe:
+            raise ValueError("Projectile did not reach selected zero.")
+        if probe[shot.zero_m][0] < 0:
+            low = mid
+        else:
+            high = mid
+    path = _integrate(shot, (low+high)/2, distances)
+    rows = []
+    for d in distances:
+        if d not in path:
+            continue
+        y,z,t,velocity = path[d]
+        angle, wind_angle = math.atan2(-y,d), math.atan2(-z,d)
+        energy = None if shot.bullet_mass_g is None else .5*(shot.bullet_mass_g/1000)*velocity**2
+        rows.append(DopeRow(d,-y*100,angle*1000,angle*180*60/math.pi,
+            z*100,wind_angle*1000,velocity,t,energy,
+            velocity/shot.muzzle_velocity_mps*100))
     return rows
