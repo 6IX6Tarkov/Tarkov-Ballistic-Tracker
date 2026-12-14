@@ -7,9 +7,12 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QLabel, QPushButton, QComboBox, QDoubleSpinBox, QSpinBox, QTableWidget, QTableWidgetItem,
     QGroupBox, QFormLayout, QSplitter, QFileDialog, QMessageBox, QLineEdit, QHeaderView)
 from ballistics.engine import Shot, calculate_dope
+from ballistics.catalogue import load_ammunition, build_ammo_search_index, normalize_ammo_query
 
 ROOT = Path(__file__).resolve().parent
 DATA = json.loads((ROOT / "data" / "ammunition.json").read_text(encoding="utf-8"))
+AMMUNITION = load_ammunition(ROOT / "data" / "ammunition.json")
+AMMO_SEARCH_INDEX = build_ammo_search_index(AMMUNITION)
 APP_STYLE = """
 QMainWindow,QWidget { background:#10151b; color:#dce5ec; font-family:'Segoe UI'; font-size:10pt; }
 QLabel#muted { color:#8294a3; }
@@ -58,12 +61,14 @@ class MainWindow(QMainWindow):
         gear=QGroupBox("WEAPON CONFIGURATION"); gf=QFormLayout(gear)
         self.weapon=QComboBox(); self.weapon.addItems(DATA.get("weapons",["Custom weapon"]))
         self.optic=QComboBox(); self.optic.addItems(DATA.get("optics",["Custom optic"]))
-        self.ammo=QComboBox(); self.ammo.addItems([a["name"] for a in DATA["ammunition"]])
+        self.ammo_search=QLineEdit(); self.ammo_search.setPlaceholderText("Search English in-game name or alias…")
+        self.ammo=QComboBox(); self.ammo.addItems([a["name"] for a in AMMUNITION])
+        self.ammo_search.textChanged.connect(self.search_ammo)
         self.velocity=spin(945,100,1500,0," m/s"); self.bc=spin(.34,.05,1.5,3)
         self.zero=spin(100,25,1000,0," m"); self.hob=spin(35,0,150,1," mm")
         self.maxrange=spin(600,100,2000,0," m"); self.step=spin(25,5,100,0," m")
         self.wind=spin(0,-30,30,1," m/s")
-        for label,w in [("Weapon",self.weapon),("Optic",self.optic),("Ammunition",self.ammo),("Muzzle velocity",self.velocity),("Ballistic coefficient",self.bc),("Zero distance",self.zero),("Height over bore",self.hob),("Maximum range",self.maxrange),("Range interval",self.step),("Crosswind",self.wind)]: gf.addRow(label,w)
+        for label,w in [("Weapon",self.weapon),("Optic",self.optic),("Find ammunition",self.ammo_search),("Ammunition",self.ammo),("Muzzle velocity",self.velocity),("Ballistic coefficient",self.bc),("Zero distance",self.zero),("Height over bore",self.hob),("Maximum range",self.maxrange),("Range interval",self.step),("Crosswind",self.wind)]: gf.addRow(label,w)
         formcol.addWidget(gear)
         buttons=QHBoxLayout(); calc=QPushButton("CALCULATE DOPE"); calc.clicked.connect(self.calculate); buttons.addWidget(calc); formcol.addLayout(buttons)
         save=QPushButton("SAVE LOADOUT"); save.setObjectName("secondary"); save.clicked.connect(self.save_loadout); formcol.addWidget(save)
@@ -83,9 +88,20 @@ class MainWindow(QMainWindow):
         split.addWidget(work); split.setStretchFactor(1,1)
         self.ammo.currentIndexChanged.connect(self.load_ammo); self.load_ammo(0)
         self.calculate()
+    def search_ammo(self, query):
+        key = normalize_ammo_query(query)
+        if not key:
+            return
+        exact = AMMO_SEARCH_INDEX.get(key)
+        if exact is not None:
+            self.ammo.setCurrentIndex(exact)
+            return
+        matches = [position for term, position in AMMO_SEARCH_INDEX.items() if key in term]
+        if matches:
+            self.ammo.setCurrentIndex(matches[0])
     def load_ammo(self,index):
-        if not DATA["ammunition"]: return
-        a=DATA["ammunition"][index]; self.velocity.setValue(a["velocity_mps"]); self.bc.setValue(a.get("bc",.35))
+        if index < 0 or index >= len(AMMUNITION): return
+        a=AMMUNITION[index]; self.velocity.setValue(a["velocity_mps"]); self.bc.setValue(a.get("bc",.35))
     def calculate(self):
         try:
             shot=Shot(self.velocity.value(),self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.value()),int(self.maxrange.value()),self.wind.value())
