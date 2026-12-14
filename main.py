@@ -1,7 +1,7 @@
 """Single-page PySide6 desktop ballistic tracker."""
 import sys, os, shutil, math, tempfile
 from pathlib import Path
-from PySide6.QtCore import Qt, QRectF, QTimer
+from PySide6.QtCore import Qt, QRectF, QTimer, QThread, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import *
 
@@ -74,9 +74,30 @@ class Plot(QWidget):
             if prev: p.drawLine(int(prev[0]),int(prev[1]),int(pt[0]),int(pt[1]))
             prev=pt
 
+class GameDataWorker(QThread):
+    loaded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, cache_path, game_mode, refresh=False):
+        super().__init__()
+        self.cache_path = Path(cache_path)
+        self.game_mode = str(game_mode)
+        self.refresh = bool(refresh)
+
+    def run(self):
+        try:
+            self.loaded.emit(load_parts(
+                self.cache_path,self.game_mode,refresh=self.refresh
+            ))
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle("Tarkov Ballistic Tracker"); self.resize(1420,940)
+        self._parts_loader=None
+        self._pending_parts_refresh=None
         ammo_payload=read_json(DB, {})
         self.user_ammo=ammo_payload.get("ammunition", []) if isinstance(ammo_payload, dict) else []
         if not isinstance(self.user_ammo, list):
@@ -96,7 +117,9 @@ class Window(QMainWindow):
         if not isinstance(self.weapon_geometry, dict):
             self.weapon_geometry={}
         self.active_weapon_geometry_id=None
-        self.build(); self.refresh_ammo(); self.refresh_parts(show_message=False); self.calculate()
+        self.build(); self.refresh_ammo(); self.refresh_parts(show_message=False)
+        if self.round.currentData():
+            self.calculate()
     def build(self):
         self.setStyleSheet("""
         QWidget{background:#0c1219;color:#e6edf3;font-family:'Segoe UI';font-size:10pt}
@@ -476,10 +499,40 @@ class Window(QMainWindow):
         zone=self.armor_hit_zone.currentData() if hasattr(self,"armor_hit_zone") else None
         return effective_coverage_pct(profile,zone,self.armor_coverage.value())
     def refresh_parts(self,refresh=False,show_message=True):
+        if self._parts_loader is not None and self._parts_loader.isRunning():
+            self._pending_parts_refresh=(bool(refresh),bool(show_message))
+            self.status.setText("GAME DATA REFRESH RUNNING • NEXT REFRESH QUEUED")
+            return
+        mode=self.game_mode.currentText()
+        cache=USER_DATA/f"weapon_parts_{mode.lower()}.json"
+        self.status.setStyleSheet("color:#e4b45f;font-weight:700")
+        self.status.setText(f"LOADING {mode} GAME DATA IN BACKGROUND…")
+        worker=GameDataWorker(cache,mode,refresh)
+        self._parts_loader=worker
+        worker.loaded.connect(self._apply_loaded_parts)
+        worker.failed.connect(
+            lambda message,notify=show_message:self._apply_game_data_failure(message,notify)
+        )
+        worker.finished.connect(self._parts_worker_finished)
+        worker.start()
+
+    def _parts_worker_finished(self):
+        worker=self.sender()
+        if worker is self._parts_loader:
+            self._parts_loader=None
+            worker.deleteLater()
+        pending=self._pending_parts_refresh
+        self._pending_parts_refresh=None
+        if pending:
+            QTimer.singleShot(
+                0,lambda request=pending:self.refresh_parts(
+                    refresh=request[0],show_message=request[1]
+                )
+            )
+
+    def _apply_loaded_parts(self,parts):
         try:
-            mode=self.game_mode.currentText()
-            cache=USER_DATA/f"weapon_parts_{mode.lower()}.json"
-            self.parts=load_parts(cache,mode,refresh=refresh)
+            self.parts=parts
             self.live_armor=armor_items(self.parts)
             if hasattr(self,"armor_item"):
                 self.armor_item.blockSignals(True); self.armor_item.clear()
@@ -512,22 +565,33 @@ class Window(QMainWindow):
                 self.status.setStyleSheet("color:#91c89b;font-weight:700")
                 self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS • {len(self.live_armor)} ARMOR ITEMS")
                 self.status.setToolTip(f"Game data cache timestamp: {fetched_at or 'unknown'}")
-        except Exception as exc:
-            self.parts=[]
-            self.live_ammo=[]
-            self.ammo=merge_ammunition([],self.user_ammo)
-            self.filtered_ammo=self.ammo
-            self.refresh_ammo()
-            self.weapon_name.blockSignals(True); self.weapon_name.clear()
-            self.weapon_name.addItem("Game data unavailable — type gun name",None)
-            self.weapon_name.setEditable(True)
-            self.weapon_name.setToolTip(f"Live game data could not be loaded: {type(exc).__name__}: {exc}")
-            self.weapon_name.blockSignals(False)
-            self.attachment_selections.clear()
-            self.rebuild_attachment_slots()
-            self.status.setText(f"GAME DATA UNAVAILABLE • {type(exc).__name__}: {str(exc)[:100]}")
-            if show_message:
-                QMessageBox.warning(self,"Weapon database unavailable",f"Could not load Tarkov.dev weapon data. Check your connection and try Refresh.\n\n{exc}")
+            if self.round.currentData():
+                self.calculate()
+        except (ValueError,RuntimeError,TypeError,OverflowError,KeyError) as exc:
+            self._apply_game_data_failure(f"{type(exc).__name__}: {exc}",False)
+
+    def _apply_game_data_failure(self,message,show_message=False):
+        self.parts=[]
+        self.live_ammo=[]
+        self.ammo=merge_ammunition([],self.user_ammo)
+        self.filtered_ammo=self.ammo
+        self.refresh_ammo()
+        self.weapon_name.blockSignals(True); self.weapon_name.clear()
+        self.weapon_name.addItem("Game data unavailable — type gun name",None)
+        self.weapon_name.setEditable(True)
+        self.weapon_name.setToolTip(f"Live game data could not be loaded: {message}")
+        self.weapon_name.blockSignals(False)
+        self.attachment_selections.clear()
+        self.rebuild_attachment_slots()
+        self.status.setStyleSheet("color:#e4b45f;font-weight:700")
+        self.status.setText(f"GAME DATA UNAVAILABLE • {message[:100]}")
+        if self.round.currentData():
+            self.calculate()
+        if show_message:
+            QMessageBox.warning(
+                self,"Weapon database unavailable",
+                f"Could not load Tarkov.dev weapon data. Check your connection and try Refresh.\\n\\n{message}"
+            )
 
     def weapon_changed(self,*_):
         self.save_active_weapon_geometry()
