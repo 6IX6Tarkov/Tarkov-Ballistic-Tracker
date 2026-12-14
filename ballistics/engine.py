@@ -231,11 +231,15 @@ def calibrate_terminal_falloff_exponents(
 
 def calculate_dope(shot):
     vals = (shot.muzzle_velocity_mps, shot.ballistic_coefficient,
-            shot.height_over_bore_mm, shot.wind_mps, shot.wind_angle_deg, shot.drag_scale)
+            shot.height_over_bore_mm, shot.wind_mps, shot.wind_angle_deg,
+            shot.drag_scale, shot.damage_falloff_exponent,
+            shot.penetration_falloff_exponent)
     if not all(math.isfinite(v) for v in vals):
         raise ValueError("Shot inputs must be finite.")
     if shot.muzzle_velocity_mps <= 0 or shot.ballistic_coefficient <= 0 or shot.drag_scale <= 0:
         raise ValueError("Velocity and ballistic coefficient must be positive.")
+    if shot.damage_falloff_exponent < 0 or shot.penetration_falloff_exponent < 0:
+        raise ValueError("Terminal falloff exponents cannot be negative.")
     if shot.range_step_m <= 0 or shot.max_range_m < shot.range_step_m:
         raise ValueError("Maximum range must be at least one range step.")
     if shot.zero_m <= 0 or shot.zero_m > shot.max_range_m:
