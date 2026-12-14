@@ -1,0 +1,63 @@
+"""Live weapon-build stat aggregation from Tarkov.dev item records.
+
+The API exposes additive ergonomics/weight values and percentage recoil/accuracy
+modifiers. These are estimates of the displayed build stats, not raid-condition
+stats (skills, armour penalties, durability, etc. are outside this calculation).
+"""
+from __future__ import annotations
+
+
+def _number(value):
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _properties(item):
+    value = (item or {}).get("properties")
+    return value if isinstance(value, dict) else {}
+
+
+def _part_stat(item, top_level_key, property_key):
+    value = _number((item or {}).get(top_level_key))
+    if value is not None:
+        return value
+    return _number(_properties(item).get(property_key))
+
+
+def calculate_build_stats(weapon, selected_parts):
+    """Return base/final/delta values for a selected weapon and its attachments."""
+    weapon = weapon or {}
+    selected_parts = [part for part in (selected_parts or []) if isinstance(part, dict)]
+    props = _properties(weapon)
+
+    base_ergo = _number(props.get("ergonomics"))
+    if base_ergo is None:
+        base_ergo = _number(props.get("defaultErgonomics"))
+    base_vertical = _number(props.get("recoilVertical"))
+    base_horizontal = _number(props.get("recoilHorizontal"))
+    base_weight = _number(weapon.get("weight"))
+
+    ergo_delta = sum(_part_stat(p, "ergonomicsModifier", "ergonomics") or 0.0 for p in selected_parts)
+    recoil_mod = sum(_part_stat(p, "recoilModifier", "recoilModifier") or 0.0 for p in selected_parts)
+    accuracy_mod = sum(_part_stat(p, "accuracyModifier", "accuracyModifier") or 0.0 for p in selected_parts)
+    added_weight = sum((_number(p.get("weight")) or 0.0) for p in selected_parts)
+
+    final_ergo = None if base_ergo is None else base_ergo + ergo_delta
+    final_vertical = None if base_vertical is None else base_vertical * (1.0 + recoil_mod)
+    final_horizontal = None if base_horizontal is None else base_horizontal * (1.0 + recoil_mod)
+    final_weight = None if base_weight is None else base_weight + added_weight
+
+    return {
+        "ergonomics": {"base": base_ergo, "final": final_ergo,
+                       "delta": None if final_ergo is None else final_ergo - base_ergo},
+        "vertical_recoil": {"base": base_vertical, "final": final_vertical,
+                            "delta": None if final_vertical is None else final_vertical - base_vertical},
+        "horizontal_recoil": {"base": base_horizontal, "final": final_horizontal,
+                              "delta": None if final_horizontal is None else final_horizontal - base_horizontal},
+        "weight": {"base": base_weight, "final": final_weight,
+                   "delta": None if final_weight is None else final_weight - base_weight},
+        "accuracy_modifier": {"base": 0.0, "final": accuracy_mod, "delta": accuracy_mod},
+        "selected_parts": len(selected_parts),
+    }
