@@ -11,6 +11,7 @@ from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammun
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
 from ballistics.layered_armor import calculate_layered_armor_interaction
+from ballistics.armor_data import armor_items
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
@@ -49,7 +50,7 @@ class Window(QMainWindow):
             self.drag_calibrations=json.loads(CALIBRATION_DB.read_text(encoding="utf-8"))
         except (OSError,json.JSONDecodeError):
             self.drag_calibrations={}
-        self.drag_scale=1.0
+        self.drag_scale=1.0; self.live_armor=[]
         try:
             self.weapon_geometry=json.loads(GEOMETRY_DB.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -148,6 +149,13 @@ class Window(QMainWindow):
         root.addWidget(calibration_box)
         armor_box=QGroupBox("ARMOR INTERACTION / COMMUNITY-DATAMINED REFERENCE")
         armor_form=QFormLayout(armor_box)
+        self.armor_item=QComboBox()
+        self.armor_item.addItem("Manual armor inputs",None)
+        self.armor_item.currentIndexChanged.connect(self.armor_item_changed)
+        self.armor_zones_note=QLabel("Choose a live armor item to load its class, material, blunt throughput and protected zones.")
+        self.armor_zones_note.setWordWrap(True)
+        armor_form.addRow("Live armor item",self.armor_item)
+        armor_form.addRow("Game-data coverage",self.armor_zones_note)
         self.armor_class=QComboBox()
         for level in range(1,7): self.armor_class.addItem(f"Class {level}",level)
         self.armor_class.setCurrentIndex(3)
@@ -270,11 +278,46 @@ class Window(QMainWindow):
         )
         self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
         self.update_effective_velocity()
+    def armor_item_changed(self,*_):
+        profile=self.armor_item.currentData() if hasattr(self,"armor_item") else None
+        if not profile:
+            if hasattr(self,"armor_zones_note"):
+                self.armor_zones_note.setText("Manual armor inputs. No game-data armor profile selected.")
+            return
+        if profile.get("armor_class") is not None and 1 <= profile["armor_class"] <= 6:
+            self.armor_class.setCurrentIndex(int(profile["armor_class"])-1)
+        if profile.get("material"):
+            key=str(profile["material"]).casefold().replace("_","").replace(" ","")
+            material_map={"armorsteel":"Armor steel","armoredsteel":"Armor steel",
+                "uhmwpe":"UHMWPE","combinedmaterials":"Combined","aluminum":"Aluminium"}
+            target=material_map.get(key,str(profile["material"]).title())
+            index=self.armor_material.findText(target,Qt.MatchFlag.MatchFixedString)
+            if index>=0:self.armor_material.setCurrentIndex(index)
+        if profile.get("durability") is not None:
+            self.armor_durability.setValue(100.0)
+        if profile.get("blunt_throughput_pct") is not None:
+            self.armor_blunt.setValue(max(0,min(100,profile["blunt_throughput_pct"])))
+        zones=", ".join(profile.get("zones") or []) or "not supplied"
+        slots=profile.get("armor_slots") or []
+        ricochet=profile.get("ricochet") or {}
+        ricochet_note=f" • Helmet ricochet params: {ricochet}" if ricochet else ""
+        self.armor_zones_note.setText(
+            f"Live Tarkov.dev profile • Class {profile.get('armor_class') or 'unknown'}"
+            f" • Base durability {profile.get('durability') or 'unknown'}"
+            f" • Zones: {zones} • Armor slots: {len(slots)}{ricochet_note}"
+        )
     def refresh_parts(self,refresh=False,show_message=True):
         try:
             mode=self.game_mode.currentText()
             cache=USER_DATA/f"weapon_parts_{mode.lower()}.json"
             self.parts=load_parts(cache,mode,refresh=refresh)
+            self.live_armor=armor_items(self.parts)
+            if hasattr(self,"armor_item"):
+                self.armor_item.blockSignals(True); self.armor_item.clear()
+                self.armor_item.addItem("Manual armor inputs",None)
+                for profile in self.live_armor:
+                    self.armor_item.addItem(profile["name"],profile)
+                self.armor_item.blockSignals(False)
             self.live_ammo=ammunition_items(self.parts)
             self.ammo=merge_ammunition(self.live_ammo,self.user_ammo)
             self.filtered_ammo=self.ammo
