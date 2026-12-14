@@ -36,6 +36,15 @@ class LayeredArmorTests(unittest.TestCase):
         blunt = calculate_layered_armor_interaction(0, 50, [self.layer], 100, 20)
         self.assertGreater(blunt.expected_blunt_damage, no_blunt.expected_blunt_damage)
 
+    def test_penetration_deviation_expands_total_probability_bounds(self):
+        result = calculate_layered_armor_interaction(
+            40, 50, [self.layer], penetration_deviation=5)
+        self.assertLessEqual(result.total_penetration_chance_range_pct[0],
+                             result.total_penetration_chance_pct)
+        self.assertGreaterEqual(result.total_penetration_chance_range_pct[1],
+                                result.total_penetration_chance_pct)
+        self.assertEqual(len(result.layer_penetration_chance_ranges_pct), 1)
+
     def test_invalid_coverage_rejected(self):
         with self.assertRaises(ValueError):
             calculate_layered_armor_interaction(30, 50, [self.layer], 120)
