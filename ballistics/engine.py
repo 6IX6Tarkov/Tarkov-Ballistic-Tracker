@@ -26,6 +26,8 @@ class Shot:
     wind_mps: float = 0.0
     wind_angle_deg: float = 90.0
     bullet_mass_g: float | None = None
+    base_damage: float | None = None
+    base_penetration: float | None = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,8 @@ class DopeRow:
     flight_time_s: float
     energy_j: float | None
     velocity_retained_pct: float
+    damage_at_range: float | None
+    penetration_at_range: float | None
 
 
 def _drag(speed, bc):
@@ -96,6 +100,21 @@ def _integrate(shot, elevation, distances):
     return result
 
 
+def scale_terminal_stats(base_damage, base_penetration, muzzle_velocity, impact_velocity):
+    """Empirical distance falloff approximation, not an official BSG formula.
+
+    Coefficients fit a published fan-tool reference profile and require
+    controlled in-game validation before being treated as authoritative.
+    """
+    values = (base_damage, base_penetration, muzzle_velocity, impact_velocity)
+    if not all(math.isfinite(v) and v >= 0 for v in values):
+        raise ValueError("Terminal stats and velocities must be finite and nonnegative.")
+    if muzzle_velocity <= 0:
+        raise ValueError("Muzzle velocity must be positive.")
+    ratio = min(1.0, impact_velocity / muzzle_velocity)
+    return base_damage * ratio ** .91, base_penetration * ratio ** .75
+
+
 def calculate_dope(shot):
     vals = (shot.muzzle_velocity_mps, shot.ballistic_coefficient,
             shot.height_over_bore_mm, shot.wind_mps, shot.wind_angle_deg)
@@ -109,6 +128,10 @@ def calculate_dope(shot):
         raise ValueError("Zero must be within the selected range.")
     if shot.height_over_bore_mm < 0 or shot.wind_mps < 0:
         raise ValueError("HOB and wind cannot be negative.")
+    if shot.base_damage is not None and (not math.isfinite(shot.base_damage) or shot.base_damage < 0):
+        raise ValueError('Base damage must be nonnegative when supplied.')
+    if shot.base_penetration is not None and (not math.isfinite(shot.base_penetration) or shot.base_penetration < 0):
+        raise ValueError('Base penetration must be nonnegative when supplied.')
     if shot.bullet_mass_g is not None and (
         not math.isfinite(shot.bullet_mass_g) or shot.bullet_mass_g <= 0
     ):
@@ -138,7 +161,12 @@ def calculate_dope(shot):
         y,z,t,velocity = path[d]
         angle, wind_angle = math.atan2(-y,d), math.atan2(-z,d)
         energy = None if shot.bullet_mass_g is None else .5*(shot.bullet_mass_g/1000)*velocity**2
+        damage, penetration = (None, None)
+        if shot.base_damage is not None and shot.base_penetration is not None:
+            damage, penetration = scale_terminal_stats(
+                shot.base_damage, shot.base_penetration,
+                shot.muzzle_velocity_mps, velocity)
         rows.append(DopeRow(d,-y*100,angle*1000,angle*180*60/math.pi,
             z*100,wind_angle*1000,velocity,t,energy,
-            velocity/shot.muzzle_velocity_mps*100))
+            velocity/shot.muzzle_velocity_mps*100,damage,penetration))
     return rows
