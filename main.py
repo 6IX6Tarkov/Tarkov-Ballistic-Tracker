@@ -297,8 +297,10 @@ class Window(QMainWindow):
             if index>=0:self.armor_material.setCurrentIndex(index)
         if profile.get("durability") is not None:
             self.armor_durability.setValue(100.0)
-        if profile.get("blunt_throughput_pct") is not None:
-            self.armor_blunt.setValue(max(0,min(100,profile["blunt_throughput_pct"])))
+        self.armor_blunt.setValue(
+            max(0,min(100,profile["blunt_throughput_pct"]))
+            if profile.get("blunt_throughput_pct") is not None else 0
+        )
         zones_list=profile.get("zones") or []
         self.armor_hit_zone.blockSignals(True); self.armor_hit_zone.clear()
         self.armor_hit_zone.addItem("All protected zones",None)
