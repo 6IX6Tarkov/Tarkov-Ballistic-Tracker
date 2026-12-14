@@ -69,6 +69,16 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(damage, 50)
         self.assertEqual(penetration, 27)
 
+    def test_shot_uses_calibrated_terminal_falloff_exponents(self):
+        default = calculate_dope(Shot(900,.35,max_range_m=500,
+                                      base_damage=50,base_penetration=40))
+        calibrated = calculate_dope(Shot(900,.35,max_range_m=500,
+                                         base_damage=50,base_penetration=40,
+                                         damage_falloff_exponent=2.0,
+                                         penetration_falloff_exponent=2.0))
+        self.assertLess(calibrated[-1].damage_at_range,default[-1].damage_at_range)
+        self.assertLess(calibrated[-1].penetration_at_range,default[-1].penetration_at_range)
+
     def test_range_rows_include_terminal_stats_when_supplied(self):
         rows = calculate_dope(Shot(890, .304, max_range_m=400,
                                    base_damage=50, base_penetration=27))
