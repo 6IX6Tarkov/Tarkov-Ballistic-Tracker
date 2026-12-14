@@ -170,6 +170,7 @@ class Window(QMainWindow):
         )
         self.terminal_calibration_points.setMaximumHeight(88)
         self.terminal_cal_status=QLabel("Default falloff exponents • damage 0.91 • penetration 0.75")
+        self.bc.valueChanged.connect(self.validate_active_terminal_calibration)
         terminal_button=QPushButton("FIT TERMINAL FALLOFF TO IN-GAME MEASUREMENTS")
         terminal_button.clicked.connect(self.calibrate_terminal_falloff)
         terminal_form.addRow("Measured range, damage, penetration",self.terminal_calibration_points)
@@ -312,45 +313,7 @@ class Window(QMainWindow):
         if hasattr(self,"drag_cal_status"):
             self.drag_cal_status.setText(f"Saved calibration • drag scale {self.drag_scale:.4f}" if calibration_key in self.drag_calibrations else "Default drag curve • scale 1.000")
             self.drag_cal_status.setToolTip("")
-        terminal_fit=self.terminal_calibrations.get(calibration_key,{})
-        if not isinstance(terminal_fit,dict):
-            terminal_fit={}
-        saved=calibration_key in self.terminal_calibrations
-        fit_valid=False
-        if saved and x.get("damage") is not None and x.get("penetration") is not None:
-            try:
-                fit_valid=(
-                    math.isclose(float(terminal_fit["drag_scale"]),self.drag_scale,rel_tol=1e-5,abs_tol=1e-6)
-                    and math.isclose(float(terminal_fit["base_damage"]),float(x["damage"]),rel_tol=1e-6,abs_tol=1e-6)
-                    and math.isclose(float(terminal_fit["base_penetration"]),float(x["penetration"]),rel_tol=1e-6,abs_tol=1e-6)
-                    and math.isclose(float(terminal_fit["ballistic_coefficient"]),float(x.get("bc") or .35),rel_tol=1e-6,abs_tol=1e-6)
-                )
-            except (KeyError,TypeError,ValueError,OverflowError):
-                fit_valid=False
-        for field,default in (("damage_exponent",.91),("penetration_exponent",.75)):
-            try:
-                value=float(terminal_fit.get(field,default)) if fit_valid else default
-                if not math.isfinite(value) or value < 0:
-                    value=default
-            except (TypeError,ValueError,OverflowError):
-                value=default
-            if field=="damage_exponent":
-                self.damage_falloff_exponent=value
-            else:
-                self.penetration_falloff_exponent=value
-        if hasattr(self,"terminal_cal_status"):
-            if fit_valid:
-                status=(f"Saved fit • damage {self.damage_falloff_exponent:.4f} • "
-                        f"penetration {self.penetration_falloff_exponent:.4f}")
-                tooltip="Fit metadata matches current drag calibration and ammunition base stats."
-            elif saved:
-                status="Saved fit is stale • recalibrate after drag/base-stat changes"
-                tooltip="The saved fit was made with a different drag scale or ammunition base stats; default exponents are active."
-            else:
-                status="Default falloff exponents • damage 0.91 • penetration 0.75"
-                tooltip="No in-game terminal falloff calibration saved for this ammunition."
-            self.terminal_cal_status.setText(status)
-            self.terminal_cal_status.setToolTip(tooltip)
+        self.validate_active_terminal_calibration()
         if x.get("velocity_mps") is not None:
             self.vel.setValue(float(x["velocity_mps"]))
         if x.get("bc") is not None:
@@ -379,6 +342,53 @@ class Window(QMainWindow):
         )
         self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
         self.update_effective_velocity()
+    def validate_active_terminal_calibration(self,*_):
+        ammo=self.round.currentData() if hasattr(self,"round") else None
+        if not ammo:
+            return
+        key=str(ammo.get("id") or ammo.get("name") or "")
+        fit=self.terminal_calibrations.get(key,{})
+        if not isinstance(fit,dict):
+            fit={}
+        saved=key in self.terminal_calibrations
+        valid=False
+        if saved and ammo.get("damage") is not None and ammo.get("penetration") is not None:
+            try:
+                valid=(
+                    math.isclose(float(fit["drag_scale"]),self.drag_scale,rel_tol=1e-5,abs_tol=1e-6)
+                    and math.isclose(float(fit["base_damage"]),float(ammo["damage"]),rel_tol=1e-6,abs_tol=1e-6)
+                    and math.isclose(float(fit["base_penetration"]),float(ammo["penetration"]),rel_tol=1e-6,abs_tol=1e-6)
+                    and math.isclose(float(fit["ballistic_coefficient"]),float(ammo.get("bc") or .35),rel_tol=1e-6,abs_tol=1e-6)
+                )
+            except (KeyError,TypeError,ValueError,OverflowError):
+                valid=False
+        defaults={"damage_exponent":.91,"penetration_exponent":.75}
+        if valid:
+            try:
+                damage_exp=float(fit["damage_exponent"])
+                penetration_exp=float(fit["penetration_exponent"])
+                valid=(math.isfinite(damage_exp) and damage_exp>=0
+                       and math.isfinite(penetration_exp) and penetration_exp>=0)
+            except (KeyError,TypeError,ValueError,OverflowError):
+                valid=False
+        if valid:
+            self.damage_falloff_exponent=damage_exp
+            self.penetration_falloff_exponent=penetration_exp
+            status=(f"Saved fit • damage {damage_exp:.4f} • penetration {penetration_exp:.4f}")
+            tooltip="Fit metadata matches current drag calibration and ammunition base stats."
+        else:
+            self.damage_falloff_exponent=defaults["damage_exponent"]
+            self.penetration_falloff_exponent=defaults["penetration_exponent"]
+            if saved:
+                status="Saved fit is stale • recalibrate after drag/base-stat changes"
+                tooltip="The saved fit was made with a different drag scale, ballistic coefficient or ammunition base stats; default exponents are active."
+            else:
+                status="Default falloff exponents • damage 0.91 • penetration 0.75"
+                tooltip="No in-game terminal falloff calibration saved for this ammunition."
+        if hasattr(self,"terminal_cal_status"):
+            self.terminal_cal_status.setText(status)
+            self.terminal_cal_status.setToolTip(tooltip)
+
     def armor_item_changed(self,*_):
         profile=self.armor_item.currentData() if hasattr(self,"armor_item") else None
         if not profile:
@@ -748,6 +758,7 @@ class Window(QMainWindow):
             self.drag_calibrations[key]=scale
             write_json_atomic(CALIBRATION_DB, self.drag_calibrations)
             self.drag_scale=scale
+            self.validate_active_terminal_calibration()
             self.drag_cal_status.setText(
                 f"Calibrated • {fit_label} • scale {scale:.4f} • "
                 f"RMSE {diagnostics['rmse_mps']:.2f} m/s • "
@@ -810,6 +821,7 @@ class Window(QMainWindow):
             write_json_atomic(TERMINAL_CALIBRATION_DB,self.terminal_calibrations)
             self.damage_falloff_exponent=fit["damage_exponent"]
             self.penetration_falloff_exponent=fit["penetration_exponent"]
+            self.validate_active_terminal_calibration()
             self.terminal_cal_status.setText(
                 f"Calibrated • {fit['sample_count']} ranges • "
                 f"damage exponent {fit['damage_exponent']:.4f} • "
