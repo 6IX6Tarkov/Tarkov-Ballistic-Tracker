@@ -1,5 +1,5 @@
 import unittest
-from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, calibrate_drag_scale_multi, velocity_at_range, drag_fit_diagnostics)
+from ballistics.engine import (Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats, calibrate_drag_scale, calibrate_drag_scale_multi, velocity_at_range, drag_fit_diagnostics, calibrate_terminal_falloff_exponents)
 
 
 class EngineTests(unittest.TestCase):
@@ -42,6 +42,22 @@ class EngineTests(unittest.TestCase):
         self.assertLess(rows[-1].velocity_mps,900)
         self.assertLess(rows[-1].velocity_retained_pct,100)
         self.assertAlmostEqual(rows[0].energy_j,.5*.004*rows[0].velocity_mps**2)
+
+    def test_terminal_falloff_calibration_recovers_exponents(self):
+        samples = []
+        for velocity in (700, 500, 300):
+            ratio = velocity / 900
+            samples.append((velocity, 50 * ratio**.91, 40 * ratio**.75))
+        fit = calibrate_terminal_falloff_exponents(50,40,900,samples)
+        self.assertAlmostEqual(fit["damage_exponent"],.91,places=8)
+        self.assertAlmostEqual(fit["penetration_exponent"],.75,places=8)
+        self.assertEqual(fit["sample_count"],3)
+
+    def test_terminal_falloff_calibration_requires_distinct_ranges(self):
+        with self.assertRaisesRegex(ValueError,"distinct"):
+            calibrate_terminal_falloff_exponents(
+                50,40,900,[(700,45,35),(700,44,34)]
+            )
 
     def test_terminal_stats_fall_with_velocity(self):
         damage, penetration = scale_terminal_stats(50, 27, 890, 769.6)
