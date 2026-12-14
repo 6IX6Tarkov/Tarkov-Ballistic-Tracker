@@ -71,6 +71,7 @@ def calculate_layered_armor_interaction(
     loss_pen, loss_block, damage_factors = [], [], []
     penetration_inputs, penetration_outputs = [], []
     current_penetration = penetration
+    current_deviation = deviation
     for layer in layers:
         loss_pct = float(layer.get("penetration_loss_pct", 0.0))
         if not math.isfinite(loss_pct) or not 0 <= loss_pct <= 100:
@@ -83,12 +84,14 @@ def calculate_layered_armor_interaction(
         )
         probabilities.append(result.penetration_chance_pct / 100.0)
         probability_ranges.append(penetration_chance_bounds_pct(
-            current_penetration, deviation, layer["armor_class"],
+            current_penetration, current_deviation, layer["armor_class"],
             layer["durability_pct"]))
         loss_pen.append(result.armor_durability_loss_if_penetrates)
         loss_block.append(result.armor_durability_loss_if_blocked)
         damage_factors.append(result.damage_after_penetration / damage)
-        current_penetration *= 1.0 - loss_pct / 100.0
+        loss_factor = 1.0 - loss_pct / 100.0
+        current_penetration *= loss_factor
+        current_deviation *= loss_factor
         penetration_outputs.append(current_penetration)
 
     survive = 1.0
