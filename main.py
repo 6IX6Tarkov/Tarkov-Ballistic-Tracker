@@ -78,7 +78,7 @@ class Window(QMainWindow):
         self.bc=QDoubleSpinBox(); self.bc.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.bc.setRange(.05,2); self.bc.setDecimals(3)
         self.hob=QDoubleSpinBox(); self.hob.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.hob.setRange(0,150); self.hob.setSuffix(" mm"); self.hob.setValue(35)
         self.zero=QSpinBox(); self.zero.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.zero.setRange(25,2000); self.zero.setValue(100); self.zero.setSingleStep(25)
-        self.weapon_name=QComboBox(); self.weapon_name.setMinimumWidth(230); self.weapon_name.addItem("Refresh game data to load weapons", None)
+        self.weapon_name=QComboBox(); self.weapon_name.setMinimumWidth(230); self.weapon_name.setEditable(True); self.weapon_name.setInsertPolicy(QComboBox.InsertPolicy.NoInsert); self.weapon_name.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive); self.weapon_name.completer().setFilterMode(Qt.MatchFlag.MatchContains); self.weapon_name.addItem("Refresh game data to load weapons", None)
         self.weapon_name.currentIndexChanged.connect(self.weapon_changed)
         self.barrel_length=QSpinBox(); self.barrel_length.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_length.setRange(0,1000); self.barrel_length.setSuffix(" mm")
         self.barrel_mod=QDoubleSpinBox(); self.barrel_mod.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.barrel_mod.setRange(-99,100); self.barrel_mod.setDecimals(2); self.barrel_mod.setSuffix(" %")
@@ -180,7 +180,10 @@ class Window(QMainWindow):
             slot_id=str(slot.get("id") or slot.get("nameId") or slot.get("name") or "slot")
             slot_path=f"{path}/{slot_id}" if path else slot_id
             candidates=slot_items(slot,self.parts)
-            combo=QComboBox(); combo.setMinimumWidth(260)
+            combo=QComboBox(); combo.setMinimumWidth(260); combo.setEditable(True)
+            combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            combo.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            combo.completer().setFilterMode(Qt.MatchFlag.MatchContains)
             combo.addItem("— Empty —",None)
             for candidate in candidates:
                 combo.addItem(candidate.get("name") or candidate.get("shortName") or "Unnamed item",candidate)
