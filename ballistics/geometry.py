@@ -7,6 +7,10 @@ def calculate_height_over_bore(rail_to_bore_mm, ring_height_mm, scope_tube_diame
     Ring height is measured from the receiver rail surface to the bottom of the
     scope tube. The tube radius locates its centerline.
     """
+    if any(isinstance(value, bool) for value in (
+        rail_to_bore_mm, ring_height_mm, scope_tube_diameter_mm
+    )):
+        raise ValueError("HOB dimensions must be numeric millimetres, not booleans.")
     try:
         rail, ring, tube = (float(v) for v in (rail_to_bore_mm, ring_height_mm, scope_tube_diameter_mm))
     except (TypeError, ValueError) as exc:
@@ -25,6 +29,8 @@ def normalize_weapon_geometry(record):
         record = {}
 
     def dimension(key, default):
+        if isinstance(record.get(key), bool):
+            return default
         try:
             value = float(record.get(key, default))
         except (TypeError, ValueError, OverflowError):
