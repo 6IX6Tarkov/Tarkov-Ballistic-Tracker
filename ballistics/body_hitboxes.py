@@ -40,12 +40,12 @@ def evaluate_body_hitbox(penetration, hitbox, deviation=0.0):
     threshold = KNOWN_BODY_HITBOX_THRESHOLDS[hitbox]
     if threshold is None:
         status = "Unknown — threshold not published"
-    elif penetration - deviation > threshold:
+    elif penetration - deviation >= threshold:
         status = "Guaranteed pass across deviation range"
-    elif penetration + deviation <= threshold:
+    elif penetration + deviation < threshold:
         status = "Does not meet threshold across deviation range"
-    elif penetration > threshold:
+    elif penetration >= threshold:
         status = "Nominal pass; deviation may fall below threshold"
     else:
-        status = "Nominal fail; deviation may exceed threshold"
+        status = "Nominal fail; deviation may reach threshold"
     return BodyHitboxResult(hitbox, threshold, penetration, status)
