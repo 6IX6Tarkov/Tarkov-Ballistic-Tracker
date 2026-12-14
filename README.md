@@ -53,3 +53,8 @@ Run `py -m unittest discover -s tests -v`. Ammunition normalization, weapon buil
 ### Calibrated sequential armor penetration
 
 The layered armor model accepts an optional `penetration_loss_pct` for each armor layer. It applies that percentage only after a projectile penetrates the layer, before evaluating the next layer. The desktop UI exposes a separate measured-loss input for each of its three layer slots. Values default to 0 because BSG's exact per-layer penetration-loss formula is not public; 0 means uncalibrated, not that the game has no loss. Populate these fields only from controlled in-game measurements. The model remains a probabilistic community approximation and its expected-value repeated-hit simulation is not a randomized raid simulation.
+
+
+### Game data cache freshness and offline behavior
+
+PVP and PVE item caches are considered fresh for 12 hours. Older or timestamp-less caches trigger a Tarkov.dev refresh. Network requests use bounded retries and timeouts; if refresh fails but a prior cache exists, the app keeps the cached items available and marks the game-data status as **STALE CACHE** with the last known fetch timestamp. Cache writes are atomic so an interrupted refresh does not replace a usable cache with a partial file. A stale cache is a fallback, not a claim that its item stats match the current patch.
