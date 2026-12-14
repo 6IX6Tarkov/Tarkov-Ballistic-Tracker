@@ -120,6 +120,16 @@ class Window(QMainWindow):
         self.build(); self.refresh_ammo(); self.refresh_parts(show_message=False)
         if self.round.currentData():
             self.calculate()
+    def closeEvent(self,event):
+        worker=self._parts_loader
+        if worker is not None and worker.isRunning():
+            worker.wait(5000)
+            if worker.isRunning():
+                self.status.setText("GAME DATA REQUEST STILL RUNNING • CLOSE AGAIN SHORTLY")
+                event.ignore()
+                return
+        event.accept()
+
     def build(self):
         self.setStyleSheet("""
         QWidget{background:#0c1219;color:#e6edf3;font-family:'Segoe UI';font-size:10pt}
