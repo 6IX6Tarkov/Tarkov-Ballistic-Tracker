@@ -22,6 +22,22 @@ class PenetrationTests(unittest.TestCase):
         self.assertGreaterEqual(result.damage_after_penetration, 42 * .6)
         self.assertLessEqual(result.damage_after_penetration, 42)
 
+    def test_material_destructibility_matches_reference_values(self):
+        from ballistics.penetration import MATERIAL_DESTRUCTIBILITY
+        expected = {
+            "aramid": .1875,
+            "uhmwpe": .3375,
+            "combined": .375,
+            "titan": .4125,
+            "aluminium": .45,
+            "armor steel": .525,
+            "ceramic": .60,
+            "glass": .60,
+        }
+        for material, value in expected.items():
+            with self.subTest(material=material):
+                self.assertEqual(MATERIAL_DESTRUCTIBILITY[material], value)
+
     def test_material_changes_durability_loss(self):
         ceramic = calculate_armor_interaction(40, 50, 4, 100, 50, "ceramic")
         aramid = calculate_armor_interaction(40, 50, 4, 100, 50, "aramid")
