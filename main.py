@@ -367,7 +367,16 @@ class Window(QMainWindow):
             for item in weapons:self.weapon_name.addItem(item.get("name") or "Unnamed weapon",item)
             self.weapon_name.blockSignals(False)
             self.weapon_changed()
-            self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS • {len(self.live_armor)} ARMOR ITEMS")
+            stale_cache=any(item.get("_cache_stale") for item in self.parts)
+            fetched_at=next((item.get("_cache_fetched_at") for item in self.parts if item.get("_cache_fetched_at")),None)
+            if stale_cache:
+                self.status.setStyleSheet("color:#e4b45f;font-weight:700")
+                self.status.setText(f"STALE CACHE • {len(weapons)} WEAPONS • {len(self.live_armor)} ARMOR ITEMS")
+                self.status.setToolTip(f"Tarkov.dev could not be reached. Using older cached game data from {fetched_at or 'an unknown date'}. Retry Refresh when online.")
+            else:
+                self.status.setStyleSheet("color:#91c89b;font-weight:700")
+                self.status.setText(f"GAME DATA READY • {len(weapons)} WEAPONS • {len(self.live_armor)} ARMOR ITEMS")
+                self.status.setToolTip(f"Game data cache timestamp: {fetched_at or 'unknown'}")
         except Exception as exc:
             self.parts=[]
             self.live_ammo=[]
