@@ -19,6 +19,8 @@ def armor_items(items):
             continue
         armor_class = _number(props.get("class"))
         durability = _number(props.get("durability"))
+        if durability is not None and durability <= 0:
+            durability = None
         material = props.get("material")
         if isinstance(material, dict):
             material = material.get("name") or material.get("id")
