@@ -21,6 +21,7 @@ Single-page PySide6 desktop ballistic workspace.
 - Manual velocity-modifier inputs; attachment fitment does not imply a muzzle-velocity effect.
 - Ballistic coefficient, height over bore, zero, range interval, maximum distance and crosswind controls.
 - RK4 numerical point-mass trajectory integration with BC-scaled drag, gravity, crosswind, and still-air zeroing.
+- Per-ammunition drag calibration: fit the empirical drag scale to a measured in-game projectile velocity at a known range; calibration is saved locally and applied to subsequent trajectory/terminal-stat calculations.
 - Range-by-range velocity retention, empirical range-adjusted damage/penetration, and impact kinetic energy when projectile mass is supplied.
 - Layered armor reference calculator with up to three ordered layers, armor class/material/durability inputs, manual impact-zone coverage, configurable blunt-damage estimate, and expected per-layer durability loss.
 - Range table evaluates estimated all-layer penetration probability at every distance using the selected armor configuration.
