@@ -57,23 +57,26 @@ def load_parts(cache_path: Path, game_mode: str = "PVP", refresh: bool = False):
     cache_path = Path(cache_path)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     mode = "pve" if str(game_mode).upper() == "PVE" else "regular"
-    if refresh or not cache_path.exists():
-        raw_items = _request_json(f"{API_BASE}/{mode}/items")
-        raw_translations = _request_json(f"{API_BASE}/{mode}/items_en")
-        translations = _data_mapping(raw_translations)
-        items = _items_from_payload(raw_items, translations)
-        if not items:
-            raise ValueError("Tarkov.dev returned no usable item records.")
-        cache_path.write_text(json.dumps({
-            "game_mode": mode,
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
-            "items": items,
-        }), encoding="utf-8")
-        return items
-    payload = json.loads(cache_path.read_text(encoding="utf-8"))
-    items = payload.get("items") if isinstance(payload, dict) else None
-    if not isinstance(items, list) or not items:
-        raise ValueError("The local item cache is empty or has an unsupported format. Refresh game data.")
+    if not refresh and cache_path.exists():
+        try:
+            payload = json.loads(cache_path.read_text(encoding="utf-8"))
+            cached_items = payload.get("items") if isinstance(payload, dict) else None
+            if isinstance(cached_items, list) and cached_items:
+                return cached_items
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    raw_items = _request_json(f"{API_BASE}/{mode}/items")
+    raw_translations = _request_json(f"{API_BASE}/{mode}/items_en")
+    translations = _data_mapping(raw_translations)
+    items = _items_from_payload(raw_items, translations)
+    if not items:
+        raise ValueError("Tarkov.dev returned no usable item records.")
+    cache_path.write_text(json.dumps({
+        "game_mode": mode,
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "items": items,
+    }), encoding="utf-8")
     return items
 
 
