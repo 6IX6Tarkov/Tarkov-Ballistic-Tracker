@@ -135,7 +135,6 @@ def _write_cache(cache_path, game_mode, items, fetched_at):
 def load_parts(cache_path: Path, game_mode: str = "PVP", refresh: bool = False):
     """Load game items, refresh cache older than 12 hours, and flag stale fallback."""
     cache_path = Path(cache_path)
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
     mode = "pve" if str(game_mode).upper() == "PVE" else "regular"
     cached = _read_cache(cache_path)
     if not refresh and cached and cached["fresh"]:
