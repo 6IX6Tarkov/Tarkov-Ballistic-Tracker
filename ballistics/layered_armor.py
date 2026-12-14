@@ -5,7 +5,8 @@ are combined independently; the game may use more complex hitbox, plate, and
 penetration rules. This is a configurable approximation, not BSG source code.
 """
 from dataclasses import dataclass
-from .penetration import calculate_armor_interaction
+import math
+from .penetration import calculate_armor_interaction, penetration_chance_bounds_pct
 
 
 @dataclass(frozen=True)
@@ -17,10 +18,13 @@ class LayeredArmorResult:
     layer_penetration_chances_pct: tuple[float, ...]
     expected_durability_loss: tuple[float, ...]
     coverage_pct: float
+    total_penetration_chance_range_pct: tuple[float, float]
+    layer_penetration_chance_ranges_pct: tuple[tuple[float, float], ...]
 
 
 def calculate_layered_armor_interaction(
-    penetration, damage, layers, coverage_pct=100.0, blunt_damage_pct=0.0
+    penetration, damage, layers, coverage_pct=100.0, blunt_damage_pct=0.0,
+    penetration_deviation=0.0
 ):
     """Estimate hit outcome through ordered armor layers and partial coverage.
 
@@ -30,16 +34,20 @@ def calculate_layered_armor_interaction(
     """
     coverage = float(coverage_pct)
     blunt = float(blunt_damage_pct)
+    deviation = float(penetration_deviation)
     if not 0 <= coverage <= 100:
         raise ValueError("Armor coverage must be between 0 and 100 percent.")
+    if not math.isfinite(deviation) or deviation < 0:
+        raise ValueError("Penetration deviation must be finite and nonnegative.")
     if not 0 <= blunt <= 100:
         raise ValueError("Blunt damage percentage must be between 0 and 100.")
     if damage <= 0 or penetration < 0:
         raise ValueError("Ammo damage must be positive and penetration nonnegative.")
     if not layers:
-        return LayeredArmorResult(100.0, float(damage), 0.0, float(damage), (), (), coverage)
+        return LayeredArmorResult(100.0, float(damage), 0.0, float(damage), (), (), coverage, (100.0, 100.0), ())
 
     probabilities = []
+    probability_ranges = []
     loss_pen, loss_block = [], []
     damage_factors = []
     for layer in layers:
@@ -49,6 +57,8 @@ def calculate_layered_armor_interaction(
         )
         p = result.penetration_chance_pct / 100.0
         probabilities.append(p)
+        probability_ranges.append(penetration_chance_bounds_pct(
+            penetration, deviation, layer["armor_class"], layer["durability_pct"]))
         loss_pen.append(result.armor_durability_loss_if_penetrates)
         loss_block.append(result.armor_durability_loss_if_blocked)
         damage_factors.append(
@@ -78,6 +88,10 @@ def calculate_layered_armor_interaction(
     expected_health = uncovered * float(damage) + coverage_fraction * expected_armored_damage
     expected_blunt *= coverage_fraction
     full_penetration = uncovered + coverage_fraction * survive
+    low_survive = math.prod(bounds[0] / 100.0 for bounds in probability_ranges)
+    high_survive = math.prod(bounds[1] / 100.0 for bounds in probability_ranges)
+    total_range = (uncovered + coverage_fraction * low_survive,
+                   uncovered + coverage_fraction * high_survive)
     expected_losses = [v * coverage_fraction for v in expected_losses]
     return LayeredArmorResult(
         total_penetration_chance_pct=full_penetration * 100.0,
@@ -87,4 +101,6 @@ def calculate_layered_armor_interaction(
         layer_penetration_chances_pct=tuple(p * 100 for p in probabilities),
         expected_durability_loss=tuple(expected_losses),
         coverage_pct=coverage,
+        total_penetration_chance_range_pct=(total_range[0] * 100, total_range[1] * 100),
+        layer_penetration_chance_ranges_pct=tuple(probability_ranges),
     )
