@@ -33,6 +33,16 @@ class CalibrationMetadataTests(unittest.TestCase):
         self.assertFalse(terminal_calibration_matches(record,50,40,.35,900,2.4,2.5))
         self.assertFalse(terminal_calibration_matches(record,50,39,.35,900,2.4,2.6))
 
+    def test_missing_or_invalid_terminal_inputs_fail_closed(self):
+        self.assertFalse(terminal_calibration_matches({},None,40,.35,900,1.0,2.0))
+        record={
+            "base_damage":50,"base_penetration":40,"ballistic_coefficient":.35,
+            "muzzle_velocity_mps":900,"drag_scale":1.0,
+            "drag_velocity_exponent":4.5,"damage_exponent":.91,
+            "penetration_exponent":.75,
+        }
+        self.assertFalse(terminal_calibration_matches(record,50,40,.35,900,1.0,4.5))
+
     def test_stale_terminal_fit_uses_explicit_defaults(self):
         self.assertEqual(
             resolve_terminal_falloff({},50,40,.35,900,1.0,2.0),
