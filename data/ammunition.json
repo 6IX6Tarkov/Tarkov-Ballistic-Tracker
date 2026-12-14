@@ -1,21 +1,45 @@
 {
-  "note": "Starter sample values only. Verify every value against the current Escape from Tarkov build before relying on it.",
+  "note": "Starter sample values only. Official English in-game item names are used for display. Search aliases never replace or translate the displayed name. Verify every ballistic value against the current Escape from Tarkov build before relying on it.",
   "ammunition": [
     {
-      "name": "5.45x39mm PS",
+      "name": "5.45x39mm PS gs",
       "caliber": "5.45x39mm",
       "velocity_mps": 890,
       "damage": 50,
       "penetration": 25,
-      "bc": 0.3
+      "bc": 0.3,
+      "aliases": [
+        "5.45 PS",
+        "PS gs",
+        "PS"
+      ]
     },
     {
-      "name": "5.45x39mm BT",
+      "name": "5.45x39mm BT gs",
       "caliber": "5.45x39mm",
       "velocity_mps": 880,
       "damage": 48,
       "penetration": 40,
-      "bc": 0.31
+      "bc": 0.31,
+      "aliases": [
+        "5.45 BT",
+        "BT gs",
+        "BT"
+      ]
+    },
+    {
+      "name": "5.45x39mm PPBS gs Igolnik",
+      "caliber": "5.45x39mm",
+      "velocity_mps": 905,
+      "damage": 37,
+      "penetration": 62,
+      "bc": 0.34,
+      "aliases": [
+        "Igolnik",
+        "PPBS",
+        "PPBS gs",
+        "7N39"
+      ]
     },
     {
       "name": "5.56x45mm M855A1",
@@ -23,15 +47,23 @@
       "velocity_mps": 945,
       "damage": 49,
       "penetration": 44,
-      "bc": 0.34
+      "bc": 0.34,
+      "aliases": [
+        "M855A1",
+        "5.56 M855A1"
+      ]
     },
     {
-      "name": "7.62x39mm PS",
+      "name": "7.62x39mm PS gzh",
       "caliber": "7.62x39mm",
       "velocity_mps": 700,
       "damage": 57,
       "penetration": 35,
-      "bc": 0.3
+      "bc": 0.3,
+      "aliases": [
+        "7.62 PS",
+        "PS gzh"
+      ]
     },
     {
       "name": "7.62x51mm M80",
@@ -39,15 +71,24 @@
       "velocity_mps": 833,
       "damage": 80,
       "penetration": 41,
-      "bc": 0.4
+      "bc": 0.4,
+      "aliases": [
+        "M80",
+        "7.62 M80"
+      ]
     },
     {
-      "name": "7.62x54mm R LPS",
+      "name": "7.62x54mm R LPS gzh",
       "caliber": "7.62x54mm R",
       "velocity_mps": 800,
       "damage": 81,
       "penetration": 42,
-      "bc": 0.42
+      "bc": 0.42,
+      "aliases": [
+        "LPS",
+        "LPS gzh",
+        "7.62x54R LPS"
+      ]
     }
   ],
   "weapons": [
