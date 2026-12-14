@@ -29,7 +29,7 @@ def write_json_atomic(path, payload):
             prefix=destination.name + ".", suffix=".tmp", delete=False
         ) as handle:
             temporary = Path(handle.name)
-            json.dump(payload, handle, indent=2)
+            json.dump(payload, handle, indent=2, allow_nan=False)
             handle.flush()
             os.fsync(handle.fileno())
         temporary.replace(destination)
