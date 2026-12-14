@@ -23,7 +23,7 @@ def load_ammunition(path: Path) -> list[dict[str, Any]]:
         name = item.get("name")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Every ammunition entry needs an English in-game display name.")
-        if any("\\u0400" <= char <= "\\u04ff" for char in name):
+        if any(0x0400 <= ord(char) <= 0x04FF for char in name):
             raise ValueError(f"Displayed ammunition name must be English/transliterated: {name}")
         for term in [name, *item.get("aliases", [])]:
             key = normalize_ammo_query(str(term))
