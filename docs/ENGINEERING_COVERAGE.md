@@ -6,7 +6,7 @@ This document separates **implemented software coverage** from **verified Tarkov
 
 | Subsystem | Engineering status | Verification / boundary |
 |---|---|---|
-| Live game-data ingestion | Implemented | PVP/PVE feeds, translations, bounded retries, timeout, 12-hour cache, stale-cache indication and malformed-cache rejection. |
+| Live game-data ingestion | Implemented | PVP/PVE feeds, translations, bounded retries, timeout, 12-hour cache, stale-cache indication, malformed-cache rejection and background loading; fresh API results survive cache-write failures. |
 | Ammunition normalization | Implemented | Missing, malformed, non-finite and out-of-range values remain unknown; local fallback records are normalized before use. |
 | Weapon and attachment configuration | Implemented | Recursive slots, explicit allow/deny filters, item conflicts and conflicting-slot filtering. Unknown compatibility fails closed. |
 | Weapon build statistics | Implemented | Live ergonomics, recoil, accuracy, weight and velocity modifiers are aggregated where the feed supplies them. Skills, durability and unprovided effects are excluded. |
@@ -22,7 +22,7 @@ This document separates **implemented software coverage** from **verified Tarkov
 | Fragmentation | Partially implemented | Source probability and multi-projectile probability of at least one fragment are shown. Fragment damage, fragment trajectories and hitbox/armor resolution are not modeled. |
 | Ricochet | Partially implemented | Source ammunition chance and available helmet parameters are surfaced. Directional collision and event ordering are not modeled. |
 | Local persistence | Implemented | Strict JSON reads, non-finite rejection, atomic writes and safe defaults for missing/corrupt files. |
-| Desktop interface | Implemented | DOPE table, trajectory plot, configuration selectors, calibration panels and headless integration smoke test. |
+| Desktop interface | Implemented | DOPE table, trajectory plot, configuration selectors, calibration panels, background data loading and headless success/offline integration smoke tests. |
 | Windows packaging | Configured; awaiting runner | PyInstaller onedir build and ZIP artifact are configured. Current Actions failures occur before runner assignment, so the latest build is not verified. |
 
 ## What is still required before calling the tracker complete
