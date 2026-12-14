@@ -481,6 +481,7 @@ class Window(QMainWindow):
             f"{self.attachment_velocity_mod:+.2f}%. {muzzle_note} "
             "Tarkov.dev modifiers are used; player skills, armour penalties and durability are excluded."
         )
+        self.update_effective_velocity()
 
     def rebuild_attachment_slots(self):
         while self.attachment_form.rowCount():
@@ -597,7 +598,10 @@ class Window(QMainWindow):
             x=self.round.currentData()
             if not x or not x.get("velocity_mps"):
                 raise ValueError("Select ammunition with a verified muzzle velocity first.")
-            muzzle=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
+            muzzle=apply_velocity_modifiers(
+                self.vel.value(), self.barrel_mod.value(), self.muzzle_mod.value(),
+                self.weapon_mod.value(), getattr(self,"attachment_velocity_mod",0.0)
+            )
             raw_points=self.calibration_points.toPlainText().strip()
             if raw_points:
                 measurements=[]
@@ -628,7 +632,10 @@ class Window(QMainWindow):
         try:
             x=self.round.currentData()
             if not x or not x.get("velocity_mps"):raise ValueError("This round has no muzzle velocity. Enter a verified value first.")
-            final_velocity=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
+            final_velocity=apply_velocity_modifiers(
+                self.vel.value(), self.barrel_mod.value(), self.muzzle_mod.value(),
+                self.weapon_mod.value(), getattr(self,"attachment_velocity_mod",0.0)
+            )
             shot=Shot(final_velocity,self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value(),x.get('bullet_mass_g'),x.get('damage'),x.get('penetration'),self.drag_scale)
             self.rows=calculate_dope(shot); self.plot.rows=self.rows; self.plot.update(); self.fill_table()
             if x.get("penetration") is not None and x.get("damage") is not None:
