@@ -39,8 +39,11 @@ def calculate_build_stats(weapon, selected_parts):
     ergo_delta = sum(_part_stat(p, "ergonomicsModifier", "ergonomics") or 0.0 for p in selected_parts)
     recoil_mod = sum(_part_stat(p, "recoilModifier", "recoilModifier") or 0.0 for p in selected_parts)
     accuracy_mod = sum(_part_stat(p, "accuracyModifier", "accuracyModifier") or 0.0 for p in selected_parts)
-    weapon_velocity_mod = _number(weapon.get("velocity")) or 0.0
-    attachment_velocity_mod = sum(_number(p.get("velocity")) or 0.0 for p in selected_parts)
+    weapon_velocity_mod = _part_stat(weapon, "velocity", "velocity") or 0.0
+    attachment_velocity_mod = sum(
+        _part_stat(part, "velocity", "velocity") or 0.0
+        for part in selected_parts
+    )
     velocity_mod = weapon_velocity_mod + attachment_velocity_mod
     added_weight = sum((_number(p.get("weight")) or 0.0) for p in selected_parts)
     final_ergo = None if base_ergo is None else base_ergo + ergo_delta
@@ -52,7 +55,7 @@ def calculate_build_stats(weapon, selected_parts):
         "ergonomics": _part_stat(p, "ergonomicsModifier", "ergonomics") or 0.0,
         "recoil": _part_stat(p, "recoilModifier", "recoilModifier") or 0.0,
         "accuracy": _part_stat(p, "accuracyModifier", "accuracyModifier") or 0.0,
-        "velocity_pct": _number(p.get("velocity")) or 0.0,
+        "velocity_pct": _part_stat(p, "velocity", "velocity") or 0.0,
         "weight": _number(p.get("weight")) or 0.0,
     } for p in selected_parts]
     return {
