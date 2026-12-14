@@ -10,6 +10,7 @@ from ballistics.compatibility import load_parts, weapon_items, attachment_slots,
 from ballistics.ammo import ammunition_items, compatible_ammunition, merge_ammunition
 from ballistics.build_stats import calculate_build_stats
 from ballistics.geometry import calculate_height_over_bore
+from ballistics.penetration import calculate_armor_interaction
 
 BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
@@ -124,6 +125,24 @@ class Window(QMainWindow):
         self.wind_angle=QDoubleSpinBox(); self.wind_angle.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.wind_angle.setRange(0,360); self.wind_angle.setSuffix("°"); self.wind_angle.setValue(90)
         for label,widget in [("Maximum range",self.maximum),("Range interval",self.step),("Wind speed",self.wind),("Wind angle",self.wind_angle)]: f.addRow(label,widget)
         grid.addWidget(env,0,2); root.addLayout(grid)
+        armor_box=QGroupBox("ARMOR INTERACTION / COMMUNITY-DATAMINED REFERENCE")
+        armor_form=QFormLayout(armor_box)
+        self.armor_class=QComboBox()
+        for level in range(1,7): self.armor_class.addItem(f"Class {level}",level)
+        self.armor_class.setCurrentIndex(3)
+        self.armor_durability=QDoubleSpinBox(); self.armor_durability.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_durability.setRange(0,100); self.armor_durability.setSuffix(" %"); self.armor_durability.setValue(100)
+        self.armor_damage_pct=QDoubleSpinBox(); self.armor_damage_pct.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.PlusMinus); self.armor_damage_pct.setRange(0,200); self.armor_damage_pct.setSuffix(" %"); self.armor_damage_pct.setValue(100)
+        self.armor_material=QComboBox()
+        for material in ["Aramid","UHMWPE","Combined","Titan","Aluminium","Armor steel","Ceramic","Glass"]: self.armor_material.addItem(material,material)
+        self.armor_pen_result=QLabel("Calculate a shot to estimate penetration.")
+        self.armor_damage_result=QLabel("—")
+        self.armor_durability_result=QLabel("—")
+        for label,widget in [("Armor class",self.armor_class),("Armor durability remaining",self.armor_durability),("Armor material",self.armor_material),("Armor damage modifier",self.armor_damage_pct),("Penetration chance",self.armor_pen_result),("Damage after penetration",self.armor_damage_result),("Armor durability loss / hit",self.armor_durability_result)]:
+            armor_form.addRow(label,widget)
+        armor_note=QLabel("Point-blank, single-layer estimate using nominal ammo penetration. Does not yet model range-dependent penetration, armor zones, multiple layers, blunt damage, ricochet or hit-location effects.")
+        armor_note.setWordWrap(True); armor_note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:8px")
+        armor_form.addRow(armor_note)
+        root.addWidget(armor_box)
         stats_box=QGroupBox("LIVE WEAPON BUILD STATS  /  SELECTED PARTS")
         stats_layout=QGridLayout(stats_box)
         self.build_stat_values={}
@@ -420,6 +439,21 @@ class Window(QMainWindow):
             final_velocity=apply_velocity_modifiers(self.vel.value(),self.barrel_mod.value(),self.muzzle_mod.value(),self.weapon_mod.value())
             shot=Shot(final_velocity,self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value(),x.get('bullet_mass_g'))
             self.rows=calculate_dope(shot); self.plot.rows=self.rows; self.plot.update(); self.fill_table()
+            if x.get("penetration") is not None and x.get("damage") is not None:
+                armor=calculate_armor_interaction(
+                    x["penetration"],x["damage"],self.armor_class.currentData(),
+                    self.armor_durability.value(),self.armor_damage_pct.value(),
+                    self.armor_material.currentData()
+                )
+                self.armor_pen_result.setText(f"{armor.penetration_chance_pct:.1f}% • threshold {armor.penetration_threshold:.1f}")
+                self.armor_damage_result.setText(f"{armor.damage_after_penetration:.1f} damage on penetration")
+                self.armor_durability_result.setText(
+                    f"{armor.armor_durability_loss_if_penetrates:.1f} penetrates / {armor.armor_durability_loss_if_blocked:.1f} blocked"
+                )
+            else:
+                self.armor_pen_result.setText("Unavailable — ammo penetration data missing")
+                self.armor_damage_result.setText("Unavailable — ammo damage data missing")
+                self.armor_durability_result.setText("Unavailable — ammo stats missing")
             end=self.rows[-1]
             for lab,val in zip(self.metrics,[f"{self.zero.value()} m",f"{final_velocity:.1f} m/s",f"{end.drop_cm:+.1f} cm",f"{end.wind_drift_cm:+.1f} cm"]):lab.setText(val)
             self.status.setText(f"CALCULATED • {len(self.rows)} POINTS")
