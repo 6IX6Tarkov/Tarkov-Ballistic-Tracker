@@ -1,5 +1,5 @@
 import unittest
-from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers
+from ballistics.engine import Shot, calculate_dope, apply_velocity_modifiers, scale_terminal_stats
 
 
 class EngineTests(unittest.TestCase):
@@ -26,6 +26,24 @@ class EngineTests(unittest.TestCase):
         self.assertLess(rows[-1].velocity_mps,900)
         self.assertLess(rows[-1].velocity_retained_pct,100)
         self.assertAlmostEqual(rows[0].energy_j,.5*.004*rows[0].velocity_mps**2)
+
+    def test_terminal_stats_fall_with_velocity(self):
+        damage, penetration = scale_terminal_stats(50, 27, 890, 769.6)
+        self.assertAlmostEqual(damage, 43.8, delta=.15)
+        self.assertAlmostEqual(penetration, 24.1, delta=.15)
+
+    def test_terminal_stats_do_not_exceed_muzzle_values(self):
+        damage, penetration = scale_terminal_stats(50, 27, 890, 950)
+        self.assertEqual(damage, 50)
+        self.assertEqual(penetration, 27)
+
+    def test_range_rows_include_terminal_stats_when_supplied(self):
+        rows = calculate_dope(Shot(890, .304, max_range_m=400,
+                                   base_damage=50, base_penetration=27))
+        self.assertIsNotNone(rows[-1].damage_at_range)
+        self.assertIsNotNone(rows[-1].penetration_at_range)
+        self.assertLess(rows[-1].damage_at_range, 50)
+        self.assertLess(rows[-1].penetration_at_range, 27)
 
     def test_energy_unknown_without_mass(self):
         rows=calculate_dope(Shot(900,.35,max_range_m=100))
