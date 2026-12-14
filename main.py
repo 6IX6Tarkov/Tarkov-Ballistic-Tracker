@@ -1,0 +1,158 @@
+"""Single-page PySide6 desktop ballistic tracker."""
+import csv, json, sys, os, shutil
+from pathlib import Path
+from PySide6.QtCore import Qt, QRectF
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import *
+
+from ballistics.engine import Shot, calculate_dope
+
+BUNDLE_ROOT=Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+USER_DATA=Path(os.environ.get("APPDATA", str(Path.home()))) / "TarkovBallisticTracker"
+USER_DATA.mkdir(parents=True, exist_ok=True)
+DB=USER_DATA/"ammunition.json"
+if not DB.exists():
+    shutil.copy2(BUNDLE_ROOT/"data"/"ammunition.json", DB)
+
+class Plot(QWidget):
+    def __init__(self):
+        super().__init__(); self.rows=[]; self.setMinimumHeight(240)
+    def paintEvent(self,e):
+        p=QPainter(self); p.fillRect(self.rect(),QColor("#111923"))
+        area=QRectF(55,15,self.width()-75,self.height()-45)
+        p.setPen(QPen(QColor("#344454"),1))
+        for i in range(5):
+            y=area.top()+area.height()*i/4; p.drawLine(int(area.left()),int(y),int(area.right()),int(y))
+        if len(self.rows)<2:
+            p.setPen(QColor("#aab7c4")); p.drawText(area,Qt.AlignmentFlag.AlignCenter,"Calculate to display trajectory"); return
+        xmax=self.rows[-1].distance_m; ys=[r.drop_cm for r in self.rows]; ymin,ymax=min(ys),max(ys); span=max(1,ymax-ymin)
+        p.setPen(QPen(QColor("#e4b45f"),2))
+        prev=None
+        for r in self.rows:
+            pt=(area.left()+area.width()*r.distance_m/xmax,area.bottom()-area.height()*(r.drop_cm-ymin)/span)
+            if prev: p.drawLine(int(prev[0]),int(prev[1]),int(pt[0]),int(pt[1]))
+            prev=pt
+
+class Window(QMainWindow):
+    def __init__(self):
+        super().__init__(); self.setWindowTitle("Tarkov Ballistic Tracker"); self.resize(1420,940)
+        self.ammo=json.loads(DB.read_text(encoding="utf-8"))["ammunition"]; self.rows=[]
+        self.build(); self.refresh_ammo(); self.calculate()
+    def build(self):
+        self.setStyleSheet("""
+        QWidget{background:#0c1219;color:#e6edf3;font-family:'Segoe UI';font-size:10pt}
+        QGroupBox{border:1px solid #2b3948;border-radius:8px;margin-top:12px;padding:12px;font-weight:600}
+        QGroupBox::title{subcontrol-origin:margin;left:12px;padding:0 5px;color:#e4b45f}
+        QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit{background:#151f2a;border:1px solid #354657;border-radius:5px;padding:6px}
+        QPushButton{background:#263746;border:1px solid #42596b;border-radius:5px;padding:8px 12px}
+        QPushButton#go{background:#a87532;color:#101820;font-weight:700}
+        QTableWidget{background:#111923;alternate-background-color:#17222e;gridline-color:#2b3948}
+        QHeaderView::section{background:#202e3b;padding:7px;border:0}
+        """)
+        scroll=QScrollArea(); scroll.setWidgetResizable(True); page=QWidget(); root=QVBoxLayout(page); root.setContentsMargins(22,18,22,22)
+        head=QHBoxLayout(); titles=QVBoxLayout()
+        t=QLabel("TARKOV  /  BALLISTIC TRACKER"); t.setStyleSheet("font-size:23pt;font-weight:800")
+        sub=QLabel("SINGLE-PAGE FIRING SOLUTION  •  LOCAL DESKTOP WORKSPACE"); sub.setStyleSheet("color:#92a4b5")
+        titles.addWidget(t); titles.addWidget(sub); head.addLayout(titles); head.addStretch()
+        self.status=QLabel("READY"); self.status.setStyleSheet("color:#91c89b;font-weight:700"); head.addWidget(self.status); root.addLayout(head)
+        grid=QGridLayout()
+        ammo=QGroupBox("AMMUNITION DATABASE"); a=QFormLayout(ammo); self.round=QComboBox(); self.round.currentIndexChanged.connect(self.ammo_changed); self.ammo_note=QLabel(); self.ammo_note.setWordWrap(True)
+        add=QPushButton("＋ Add round"); add.clicked.connect(self.add_round); a.addRow("Cartridge",self.round); a.addRow(self.ammo_note); a.addRow(add); grid.addWidget(ammo,0,0)
+        weapon=QGroupBox("WEAPON & ZERO"); w=QFormLayout(weapon)
+        self.vel=QDoubleSpinBox(); self.vel.setRange(1,2000); self.vel.setSuffix(" m/s"); self.vel.setDecimals(1)
+        self.bc=QDoubleSpinBox(); self.bc.setRange(.05,2); self.bc.setDecimals(3)
+        self.hob=QDoubleSpinBox(); self.hob.setRange(0,150); self.hob.setSuffix(" mm"); self.hob.setValue(35)
+        self.zero=QSpinBox(); self.zero.setRange(25,2000); self.zero.setValue(100); self.zero.setSingleStep(25)
+        for label,widget in [("Muzzle velocity",self.vel),("Ballistic coefficient",self.bc),("Height over bore",self.hob),("Zero distance",self.zero)]: w.addRow(label,widget)
+        grid.addWidget(weapon,0,1)
+        env=QGroupBox("RANGE & ENVIRONMENT"); f=QFormLayout(env)
+        self.maximum=QSpinBox(); self.maximum.setRange(100,2000); self.maximum.setValue(1000); self.maximum.setSingleStep(100)
+        self.step=QComboBox(); self.step.addItems(["10","25","50","100"]); self.step.setCurrentText("25")
+        self.wind=QDoubleSpinBox(); self.wind.setRange(0,100); self.wind.setSuffix(" m/s"); self.wind.setDecimals(1)
+        self.wind_angle=QDoubleSpinBox(); self.wind_angle.setRange(0,360); self.wind_angle.setSuffix("°"); self.wind_angle.setValue(90)
+        for label,widget in [("Maximum range",self.maximum),("Range interval",self.step),("Wind speed",self.wind),("Wind angle",self.wind_angle)]: f.addRow(label,widget)
+        grid.addWidget(env,0,2); root.addLayout(grid)
+        actions=QHBoxLayout(); calc=QPushButton("CALCULATE DOPE"); calc.setObjectName("go"); calc.clicked.connect(self.calculate); actions.addWidget(calc)
+        exp=QPushButton("Export CSV"); exp.clicked.connect(self.export_csv); actions.addWidget(exp)
+        save=QPushButton("Save setup"); save.clicked.connect(self.save_setup); actions.addWidget(save)
+        load=QPushButton("Load setup"); load.clicked.connect(self.load_setup); actions.addWidget(load); actions.addStretch()
+        self.unit=QComboBox(); self.unit.addItems(["MIL","MOA"]); self.unit.currentTextChanged.connect(self.fill_table); actions.addWidget(QLabel("Hold unit")); actions.addWidget(self.unit); root.addLayout(actions)
+        cards=QHBoxLayout(); self.metrics=[]
+        for caption in ["ZERO","MUZZLE VELOCITY","DROP AT MAX","WIND DRIFT"]:
+            box=QFrame(); box.setStyleSheet("QFrame{background:#151f2a;border:1px solid #2b3948;border-radius:8px}")
+            lay=QVBoxLayout(box); lab=QLabel(caption); lab.setStyleSheet("color:#91a2b2;font-size:8pt"); val=QLabel("—"); val.setStyleSheet("font-size:17pt;font-weight:700;color:#e4b45f"); lay.addWidget(lab); lay.addWidget(val); cards.addWidget(box); self.metrics.append(val)
+        root.addLayout(cards)
+        chart=QGroupBox("TRAJECTORY PROFILE  /  DROP"); cl=QVBoxLayout(chart); self.plot=Plot(); cl.addWidget(self.plot); root.addWidget(chart)
+        tablebox=QGroupBox("RANGE-BY-RANGE DOPE"); tl=QVBoxLayout(tablebox); self.table=QTableWidget(0,7)
+        self.table.setHorizontalHeaderLabels(["Range m","Drop cm","Vertical hold","Wind drift cm","Wind hold","Velocity m/s","Time s"]); self.table.setAlternatingRowColors(True); self.table.horizontalHeader().setStretchLastSection(True); tl.addWidget(self.table); root.addWidget(tablebox)
+        note=QLabel("ACCURACY NOTICE: Simplified point-mass model with approximate drag. This is not an exact Escape from Tarkov simulation. Starter ammo values are unverified; validate them against the current game build."); note.setWordWrap(True); note.setStyleSheet("color:#bdc8d2;background:#17222e;padding:10px;border-left:3px solid #a87532"); root.addWidget(note)
+        scroll.setWidget(page); self.setCentralWidget(scroll)
+    def refresh_ammo(self,select=None):
+        self.round.blockSignals(True); self.round.clear()
+        for x in self.ammo:self.round.addItem(x["name"],x)
+        if select:
+            i=self.round.findText(select)
+            if i>=0:self.round.setCurrentIndex(i)
+        self.round.blockSignals(False); self.ammo_changed()
+    def ammo_changed(self,*_):
+        x=self.round.currentData()
+        if not x:return
+        if x.get("velocity_mps"):self.vel.setValue(float(x["velocity_mps"]))
+        self.bc.setValue(float(x.get("bc") or .35))
+        self.ammo_note.setText(f'{x.get("caliber","")} • Damage {x.get("damage") if x.get("damage") is not None else "unknown"} • Pen {x.get("penetration") if x.get("penetration") is not None else "unknown"} • {x.get("source","")}')
+        self.status.setText("READY" if x.get("velocity_mps") else "VELOCITY REQUIRED")
+    def add_round(self):
+        d=QDialog(self); d.setWindowTitle("Add ammunition"); form=QFormLayout(d)
+        name=QLineEdit(); caliber=QLineEdit(); vel=QDoubleSpinBox(); vel.setRange(0,2000); vel.setSuffix(" m/s")
+        bc=QDoubleSpinBox(); bc.setRange(.05,2); bc.setValue(.35); bc.setDecimals(3)
+        damage=QSpinBox(); damage.setRange(0,200); pen=QSpinBox(); pen.setRange(0,100)
+        for label,widget in [("Name",name),("Caliber",caliber),("Velocity (0 = unknown)",vel),("BC",bc),("Damage",damage),("Penetration",pen)]:form.addRow(label,widget)
+        buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel); buttons.accepted.connect(d.accept); buttons.rejected.connect(d.reject); form.addRow(buttons)
+        if d.exec()!=QDialog.DialogCode.Accepted:return
+        if not name.text().strip() or not caliber.text().strip():QMessageBox.warning(self,"Missing data","Name and caliber are required.");return
+        if any(x["name"].casefold()==name.text().strip().casefold() for x in self.ammo):QMessageBox.warning(self,"Duplicate","That round already exists.");return
+        self.ammo.append({"name":name.text().strip(),"caliber":caliber.text().strip(),"velocity_mps":vel.value() or None,"bc":bc.value(),"damage":damage.value() or None,"penetration":pen.value() or None,"source":"user entered; verify"})
+        DB.write_text(json.dumps({"note":"User-maintained reference data; verify current build.","ammunition":self.ammo},indent=2),encoding="utf-8"); self.refresh_ammo(name.text().strip())
+    def calculate(self):
+        try:
+            x=self.round.currentData()
+            if not x or not x.get("velocity_mps"):raise ValueError("This round has no muzzle velocity. Enter a verified value first.")
+            shot=Shot(self.vel.value(),self.bc.value(),self.zero.value(),self.hob.value(),int(self.step.currentText()),self.maximum.value(),self.wind.value(),self.wind_angle.value())
+            self.rows=calculate_dope(shot); self.plot.rows=self.rows; self.plot.update(); self.fill_table()
+            end=self.rows[-1]
+            for lab,val in zip(self.metrics,[f"{self.zero.value()} m",f"{self.vel.value():.0f} m/s",f"{end.drop_cm:+.1f} cm",f"{end.wind_drift_cm:+.1f} cm"]):lab.setText(val)
+            self.status.setText(f"CALCULATED • {len(self.rows)} POINTS")
+        except (ValueError,RuntimeError) as e:self.status.setText("CHECK INPUTS"); QMessageBox.warning(self,"Calculation unavailable",str(e))
+    def fill_table(self,*_):
+        self.table.setRowCount(len(self.rows)); unit=self.unit.currentText()
+        for i,r in enumerate(self.rows):
+            vertical=r.hold_mil if unit=="MIL" else r.hold_moa; wind=r.wind_mil if unit=="MIL" else r.wind_mil*3.43775
+            vals=[r.distance_m,f"{r.drop_cm:+.2f}",f"{vertical:+.2f} {unit}",f"{r.wind_drift_cm:+.2f}",f"{wind:+.2f} {unit}",f"{r.velocity_mps:.1f}",f"{r.flight_time_s:.3f}"]
+            for j,v in enumerate(vals):
+                item=QTableWidgetItem(str(v)); item.setTextAlignment(Qt.AlignmentFlag.AlignCenter); self.table.setItem(i,j,item)
+        self.table.resizeColumnsToContents()
+    def export_csv(self):
+        if not self.rows:QMessageBox.information(self,"No data","Calculate first.");return
+        path,_=QFileDialog.getSaveFileName(self,"Export dope chart","dope.csv","CSV (*.csv)")
+        if path:
+            with open(path,"w",newline="",encoding="utf-8-sig") as f:
+                w=csv.writer(f);w.writerow(["range_m","drop_cm","hold_mil","hold_moa","wind_drift_cm","wind_mil","velocity_mps","flight_time_s"])
+                for r in self.rows:w.writerow([r.distance_m,r.drop_cm,r.hold_mil,r.hold_moa,r.wind_drift_cm,r.wind_mil,r.velocity_mps,r.flight_time_s])
+            self.status.setText("CSV EXPORTED")
+    def setup_data(self):
+        return {"ammo":self.round.currentText(),"velocity":self.vel.value(),"bc":self.bc.value(),"hob":self.hob.value(),"zero":self.zero.value(),"max":self.maximum.value(),"step":self.step.currentText(),"wind":self.wind.value(),"wind_angle":self.wind_angle.value(),"unit":self.unit.currentText()}
+    def save_setup(self):
+        path,_=QFileDialog.getSaveFileName(self,"Save setup","tarkov_setup.json","JSON (*.json)")
+        if path:Path(path).write_text(json.dumps(self.setup_data(),indent=2),encoding="utf-8")
+    def load_setup(self):
+        path,_=QFileDialog.getOpenFileName(self,"Load setup","","JSON (*.json)")
+        if not path:return
+        try:
+            d=json.loads(Path(path).read_text(encoding="utf-8"));self.refresh_ammo(d.get("ammo"))
+            for widget,key in [(self.vel,"velocity"),(self.bc,"bc"),(self.hob,"hob"),(self.zero,"zero"),(self.maximum,"max"),(self.wind,"wind"),(self.wind_angle,"wind_angle")]:
+                if key in d:widget.setValue(d[key])
+            self.step.setCurrentText(str(d.get("step","25")));self.unit.setCurrentText(d.get("unit","MIL"));self.calculate()
+        except (OSError,ValueError,KeyError,json.JSONDecodeError) as e:QMessageBox.warning(self,"Load failed",str(e))
+
+if __name__=="__main__":
+    app=QApplication(sys.argv); win=Window(); win.show(); sys.exit(app.exec())
