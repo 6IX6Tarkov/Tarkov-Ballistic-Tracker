@@ -14,6 +14,22 @@ class EngineTests(unittest.TestCase):
         self.assertAlmostEqual(calm[-1].wind_drift_cm, 0, delta=.01)
         self.assertGreater(abs(wind[-1].wind_drift_cm), .1)
 
+    def test_headwind_reduces_downrange_velocity(self):
+        calm = calculate_dope(Shot(900,.35,max_range_m=500))
+        headwind = calculate_dope(Shot(900,.35,max_range_m=500,wind_mps=10,wind_angle_deg=0))
+        self.assertLess(headwind[-1].velocity_mps, calm[-1].velocity_mps)
+
+    def test_tailwind_increases_downrange_velocity(self):
+        calm = calculate_dope(Shot(900,.35,max_range_m=500))
+        tailwind = calculate_dope(Shot(900,.35,max_range_m=500,wind_mps=10,wind_angle_deg=180))
+        self.assertGreater(tailwind[-1].velocity_mps, calm[-1].velocity_mps)
+
+    def test_crosswind_changes_lateral_drift_without_headwind_component(self):
+        calm = calculate_dope(Shot(900,.35,max_range_m=500))
+        crosswind = calculate_dope(Shot(900,.35,max_range_m=500,wind_mps=10,wind_angle_deg=90))
+        self.assertAlmostEqual(calm[-1].velocity_mps, crosswind[-1].velocity_mps, delta=.5)
+        self.assertGreater(abs(crosswind[-1].wind_drift_cm), .1)
+
     def test_zero_is_not_rezeroed_for_wind(self):
         calm = calculate_dope(Shot(900,.35,zero_m=100,max_range_m=300))
         wind = calculate_dope(Shot(900,.35,zero_m=100,max_range_m=300,wind_mps=8))
