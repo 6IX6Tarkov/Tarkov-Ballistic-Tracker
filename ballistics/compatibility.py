@@ -74,13 +74,15 @@ def _reject_cache_constant(value):
     raise ValueError(f"Non-standard JSON numeric constant: {value}")
 
 
-def _read_cache(cache_path):
+def _read_cache(cache_path, expected_mode=None):
     try:
         payload = json.loads(
             cache_path.read_text(encoding="utf-8"),
             parse_constant=_reject_cache_constant,
         )
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
+        return None
+    if expected_mode is not None and payload.get("game_mode") != expected_mode:
         return None
     items = payload.get("items") if isinstance(payload, dict) else None
     if (not isinstance(items, list) or not items
@@ -136,7 +138,7 @@ def load_parts(cache_path: Path, game_mode: str = "PVP", refresh: bool = False):
     """Load game items, refresh cache older than 12 hours, and flag stale fallback."""
     cache_path = Path(cache_path)
     mode = "pve" if str(game_mode).upper() == "PVE" else "regular"
-    cached = _read_cache(cache_path)
+    cached = _read_cache(cache_path, mode)
     if not refresh and cached and cached["fresh"]:
         return _annotate_cache(cached["items"], cached["fetched_at"], False)
 
