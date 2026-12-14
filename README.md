@@ -23,6 +23,7 @@ Single-page PySide6 desktop ballistic workspace.
 - RK4 numerical point-mass trajectory integration with BC-scaled drag, gravity, crosswind, and still-air zeroing.
 - Per-ammunition drag calibration: fit the empirical drag scale to a measured in-game projectile velocity at a known range; calibration is saved locally and applied to subsequent trajectory/terminal-stat calculations.
 - Range-by-range velocity retention, empirical range-adjusted damage/penetration, and impact kinetic energy when projectile mass is supplied.
+- Battlestate's published +15 guaranteed-penetration rule is shown separately from the community-derived chance estimate. It uses the approximate intact effective durability (armor class × 10), scaled by remaining durability, and reports only the first armor layer because subsequent-layer penetration loss is not yet modeled.
 - Body-hitbox threshold checks in the DOPE table: the published threshold of 20 is applied to head, forearm, shoulder, calf and thigh hitboxes; unpublished thresholds remain unknown rather than guessed.
 - Live armor/helmet selector reads Tarkov.dev armor class, maximum durability, material, protected zones, armor-slot metadata, blunt throughput and helmet ricochet parameters.
 - Layered armor reference calculator with up to three ordered layers, armor class/material/durability inputs, manual impact-zone coverage, live blunt throughput when supplied, and expected per-layer durability loss.
